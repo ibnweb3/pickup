@@ -21,7 +21,8 @@ jobs:
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker run -d -p 127.0.0.1:5000:5000 registry:2
           docker build -f stage/Dockerfile -t "$stage" . && docker push "$stage"
-          docker build -f machine/Dockerfile -t "$machine" . && docker push "$machine"
+          docker build -f machine/Dockerfile -t "$machine" --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
+          for try in 1 2 3; do docker push -q "$machine" && break; [ "$try" -lt 3 ]; sleep 10; done
           printf 'MACHINE_IMAGE=%s\nSTAGE_IMAGE=%s\n' "$machine" "$stage" >> "$GITHUB_ENV"
       - name: Make room
         # virtax holds writes back while the disk has little free. Nothing here uses these toolchains.
