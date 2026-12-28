@@ -48,6 +48,8 @@ export class StartAgain {
   }
 
   async take(machine) { const take = await machine.stage.take(); return { ...take, bytes: await readFile(take.file) }; }
+  async rest() {}
+  async remove() {} // close() ends them all
   state(machine) { return fetch(`http://127.0.0.1:${machine.app.port}/api/state`).then((r) => r.json()); }
 
   async close() {

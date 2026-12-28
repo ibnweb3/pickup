@@ -16,6 +16,7 @@ export class Studio {
       const { stopped } = await this.#film(cut, scene, cut.scenes.length + 1 === scenes.length);
       if (stopped) throw new Error(`scene ${cut.scenes.length + 1}, step ${stopped.step}: ${stopped.why}`);
     }
+    await this.#machines.rest(machine);
     return cut;
   }
 
@@ -27,8 +28,12 @@ export class Studio {
     const cut = { scenes: old.scenes.slice(0, at), points: old.points.slice(0, at + 1), machine };
     for (const [i, scene] of [fixed, ...old.scenes.slice(number)].entries()) {
       const { stopped } = await this.#film(cut, scene, at + i + 1 === old.scenes.length, i > 0 ? scene.seen : undefined);
-      if (stopped) return { cut, stopped: { scene: at + i + 1, ...stopped } };
+      if (stopped) {
+        await this.#machines.rest(machine);
+        return { cut, stopped: { scene: at + i + 1, ...stopped } };
+      }
     }
+    await this.#machines.rest(machine);
     return { cut };
   }
 
@@ -43,6 +48,7 @@ export class Studio {
       if (played.stopped) throw new Error(`scene ${i + 1}, step ${played.stopped.step}: ${played.stopped.why}`);
       seen.push(played.seen);
     }
+    await this.#machines.rest(machine);
     const filmed = [];
     const waiting = [...scenes.entries()];
     const crew = Array.from({ length: Math.min(atOnce, scenes.length) }, async () => {
@@ -52,6 +58,7 @@ export class Studio {
         const played = await this.#machines.play(copy, { steps, take: this.#name(i + 1), expect: seen[i] });
         if (played.stopped) throw new Error(`scene ${i + 1}, step ${played.stopped.step}: ${played.stopped.why}`);
         filmed[i] = { name, steps, seen: seen[i], take: await this.#keep(copy) };
+        await this.#machines.remove(copy);
       }
     });
     await Promise.all(crew);

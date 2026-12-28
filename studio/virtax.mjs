@@ -46,6 +46,20 @@ export class VirtaxMachines {
     return machine;
   }
 
+  // A machine nobody is filming in sleeps: its memory goes to the pool, and the worker has room for the next one.
+  rest(machine) { return this.#client.machine.hibernate(machine, { wait: true }); }
+
+  async #awake(machine) {
+    if ((await this.#client.machine.get(machine)).phase !== "hibernated") return;
+    await this.#client.machine.wake(machine);
+    await this.#client.machine.until(machine, "running");
+  }
+
+  async remove(machine) {
+    if ((await this.#client.machine.get(machine)).phase !== "hibernated") await this.#client.machine.stop(machine, { force: true, wait: true });
+    await this.#client.machine.remove(machine, { disks: "all" });
+  }
+
   async #call(machine, method, request) {
     const bytes = await this.#client.machine.service(machine, this.#service).unary(`/pickup.Stage/${method}`, new TextEncoder().encode(JSON.stringify(request)));
     const { ok, problem } = JSON.parse(new TextDecoder().decode(bytes));
@@ -53,7 +67,10 @@ export class VirtaxMachines {
     return ok;
   }
 
-  play(machine, request) { return this.#call(machine, "Play", request); }
+  async play(machine, request) {
+    await this.#awake(machine);
+    return this.#call(machine, "Play", request);
+  }
 
   async take(machine) {
     const take = await this.#call(machine, "Take", {});
@@ -61,6 +78,7 @@ export class VirtaxMachines {
   }
 
   async run(machine, command) {
+    await this.#awake(machine);
     const { code, output, errors } = await this.#client.machine.exec(machine, command);
     if (code !== 0) throw new Error(new TextDecoder().decode(errors));
     return new TextDecoder().decode(output);
@@ -69,10 +87,7 @@ export class VirtaxMachines {
   async close() {
     const mine = { labels: this.#labels };
     const { machine, point, disk, network } = this.#client;
-    await Promise.all((await machine.list(mine)).map(async (each) => {
-      await machine.stop(each, { force: true }, { wait: true });
-      await machine.remove(each, { disks: "all" });
-    }));
+    await Promise.all((await machine.list(mine)).map((each) => this.remove(each)));
     await Promise.all((await point.list(mine)).map((each) => point.remove(each)));
     await Promise.all((await disk.list(mine)).map((each) => disk.remove(each)));
     await network.remove(this.#network);
