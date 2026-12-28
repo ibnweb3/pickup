@@ -47,6 +47,8 @@ try {
   check("it stops where the page is not the same", again.stopped?.scene === 3, again.stopped ?? null);
 
   const together = await timed("quick run, then all scenes at once", () => studio.together(scenes));
+  const film = (cut) => cut.scenes.map(({ take: { frames, repeated } }) => ({ frames, repeated }));
+  console.log("frames, and those repeated because the picture came late", JSON.stringify({ alone: film(first), together: film(together) }));
   check("scenes filmed at the same time join up", true, await join(together, path(out, "together.mp4")));
 } catch (error) {
   problem = error.stack;

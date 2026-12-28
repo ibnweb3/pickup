@@ -14,13 +14,16 @@ export class Stage {
   // Plays a scene, on film when it is given a take to file it under. The film stays open: the capture that follows ends it.
   async play({ steps, take, pace, expect }) {
     if (this.#recorder) throw new Error("the last take is still open");
+    const opens = steps[0]?.do === "open"; // the page a film begins on is opened before the camera runs
+    if (opens) await this.#browser.open(steps[0].url);
     if (take !== undefined) {
       this.#recorder = await Recorder.start(this.#browser, join(this.#dir, `${take}.mp4`));
       this.#take = undefined;
     }
     let played;
     try {
-      played = await act(this.#browser, steps, { pace, expect });
+      played = await act(this.#browser, opens ? steps.slice(1) : steps, { pace, expect: opens ? expect?.slice(1) : expect });
+      if (opens) played = { ...played, seen: [null, ...played.seen], ...(played.stopped && { stopped: { ...played.stopped, step: played.stopped.step + 1 } }) };
     } finally {
       if (!played || played.stopped) await this.#discard(); // half a scene is no take, and the next one needs the camera
     }
