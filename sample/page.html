@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Nest savings</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #eef2ee; color: #17231c; font: 18px/1.5 system-ui, "DejaVu Sans", sans-serif; }
+  main { width: 760px; padding: 40px 48px; background: #fff; border-radius: 16px; }
+  h1 { margin: 0 0 4px; font-size: 32px; }
+  p { margin: 0 0 24px; color: #4a5a50; }
+  form { display: flex; gap: 12px; align-items: end; margin-top: 20px; }
+  label { flex: 1; font-weight: 600; }
+  input { display: block; width: 100%; margin-top: 6px; padding: 12px 14px; border: 1px solid #a9b8ae; border-radius: 8px; font: inherit; }
+  button { padding: 13px 24px; border: 0; border-radius: 8px; background: #1d6b45; color: #fff; font: inherit; font-weight: 600; }
+  output { display: block; font-size: 56px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  dialog { border: 0; border-radius: 12px; padding: 28px 32px; } dialog::backdrop { background: #17231c99; }
+  [hidden] { display: none !important; }
+</style>
+<main>
+  <section id="start">
+    <h1>Start saving</h1>
+    <p>Open an account to see your rate.</p>
+    <form data-to="/api/open"><label>Your name <input id="name" name="name" autocomplete="off"></label><button id="open">Open account</button></form>
+  </section>
+  <section id="account" hidden>
+    <h1 id="hello"></h1>
+    <p id="rate"></p>
+    <output id="balance"></output>
+    <form data-to="/api/deposit"><label>Amount <input id="amount" name="amount" inputmode="numeric" autocomplete="off"></label><button id="deposit">Deposit</button></form>
+    <form data-to="/api/goal"><label>Saving for <input id="goal" name="goal" autocomplete="off"></label><button id="set-goal">Set goal</button></form>
+    <p id="done" style="margin-top:24px"></p>
+  </section>
+</main>
+<dialog id="problem"><p id="why"></p><button id="ok">OK</button></dialog>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const show = (s) => {
+    $("start").hidden = !!s.name; $("account").hidden = !s.name;
+    $("hello").textContent = `Hello, ${s.name}`;
+    $("rate").textContent = `Your rate today is ${s.rate}%`;
+    $("balance").textContent = s.balance.toLocaleString("en");
+    $("done").textContent = s.goal ? `You are saving for: ${s.goal}` : "";
+  };
+  $("ok").onclick = () => $("problem").close();
+  for (const form of document.forms) form.onsubmit = async (event) => {
+    event.preventDefault();
+    const sent = Object.fromEntries(new FormData(form));
+    if ("amount" in sent) sent.amount = Number(sent.amount);
+    const answer = await fetch(form.dataset.to, { method: "POST", body: JSON.stringify(sent) });
+    const body = await answer.json();
+    if (!answer.ok) { $("why").textContent = body.problem; return $("problem").showModal(); }
+    form.reset(); show(body);
+  };
+  fetch("/api/state").then((r) => r.json()).then(show);
+</script>
+</html>

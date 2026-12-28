@@ -1,0 +1,69 @@
+// Plays a scene's steps. Given what an earlier take saw, it stops at the first step where the page is not the same any more.
+import { setTimeout as sleep } from "node:timers/promises";
+import { until } from "./browser.mjs";
+
+export class Differs extends Error {}
+
+// The dialog that is open, if there is one, in a few words.
+const DIALOG = `((dialog) => dialog ? " because of: " + dialog.innerText.trim().replace(/\\s+/g, " ") : "")(document.querySelector("dialog[open], [role=dialog], [role=alertdialog]"))`;
+
+// What a viewer could tell about a step's target: is it there, can it be clicked, what is it called.
+const look = (at) => `(() => {
+  const target = document.querySelector(${JSON.stringify(at)});
+  if (!target?.checkVisibility()) return { problem: "is not on the page" };
+  target.scrollIntoView({ block: "nearest" });
+  const box = target.getBoundingClientRect();
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  const top = document.elementFromPoint(x, y);
+  if (target.disabled) return { problem: "cannot be used now" };
+  if (top !== target && !target.contains(top)) return { problem: "is covered" + ${DIALOG} };
+  const label = target.labels?.[0]?.innerText ?? target.innerText;
+  return { x, y, label: target.localName + ": " + label.trim() };
+})()`;
+
+async function find(browser, at) {
+  let seen;
+  await until(async () => !(seen = await browser.run(look(at))).problem, 3000, "").catch((error) => { if (!seen) throw error; });
+  if (seen.problem) throw new Differs(`${at} ${seen.problem}`);
+  return seen;
+}
+
+// pace 1 is a person's speed, 0 is as fast as the page allows. Answers what each step saw.
+export async function act(browser, steps, { pace = 1, expect } = {}) {
+  const seen = [];
+  for (const [i, step] of steps.entries()) {
+    try {
+      seen.push(await play(browser, step, pace, expect?.[i]));
+    } catch (error) {
+      if (!(error instanceof Differs)) throw error;
+      return { seen, stopped: { step: i + 1, why: error.message } };
+    }
+  }
+  await sleep(900 * pace);
+  return { seen };
+}
+
+async function play(browser, step, pace, before) {
+  if (step.do === "open") { await browser.open(step.url); return null; }
+  if (step.do === "see") {
+    const there = `document.body.innerText.includes(${JSON.stringify(step.text)})`;
+    await until(() => browser.run(there), 3000, "").catch(async () => { throw new Differs(`"${step.text}" did not appear${await browser.run(DIALOG)}`); });
+    return null;
+  }
+  const target = await find(browser, step.at);
+  if (before && before !== target.label) throw new Differs(`${step.at} was "${before}" and is now "${target.label}"`);
+  await browser.moveTo(target.x, target.y, 550 * pace);
+  await browser.press();
+  if (step.do === "type") {
+    await browser.run(`document.querySelector(${JSON.stringify(step.at)}).select()`);
+    for (const letter of step.text) {
+      await browser.send("Input.insertText", { text: letter });
+      await sleep(70 * pace);
+    }
+  } else if (step.do !== "click") {
+    throw new Error(`no step is called "${step.do}"`);
+  }
+  await browser.settle();
+  await sleep(250 * pace);
+  return target.label;
+}

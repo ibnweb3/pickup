@@ -1,0 +1,61 @@
+// The way without virtax: to get back to a scene, start everything again and hurry through the scenes before it.
+// It runs the same stage and studio on any computer. It also shows what this way loses: whatever was only in memory.
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import { startApp } from "../sample/server.mjs";
+import { Browser } from "../stage/browser.mjs";
+import { Stage } from "../stage/stage.mjs";
+
+const chrome = process.env.CHROME ?? [
+  "/usr/bin/chromium",
+  join(process.env.LOCALAPPDATA ?? homedir(), "ms-playwright/chromium-1260/chrome-win64/chrome.exe"),
+].find(existsSync);
+
+export class StartAgain {
+  #all = [];
+
+  async boot() {
+    const dir = await mkdtemp(join(tmpdir(), "pickup-"));
+    const app = await startApp({ port: 0, file: join(dir, "savings.db") });
+    const browser = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${join(dir, "profile")}`, "--no-first-run", "--hide-scrollbars", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+    const port = await new Promise((resolve, reject) => {
+      let said = "";
+      browser.stderr.on("data", (text) => { const found = /127\.0\.0\.1:(\d+)/.exec((said += text)); if (found) resolve(Number(found[1])); });
+      browser.once("exit", () => reject(new Error(`the browser ended: ${said}`)));
+    });
+    const tab = await Browser.connect(port);
+    const machine = { dir, app, browser, tab, stage: new Stage(tab, dir), played: [] };
+    this.#all.push(machine);
+    return machine;
+  }
+
+  async capture(machine) { await machine.stage.beforeCapture(); return { played: [...machine.played] }; }
+
+  async copy(point) {
+    const machine = await this.boot();
+    for (const steps of point.played) await this.play(machine, { steps, pace: 0 });
+    return machine;
+  }
+
+  async play(machine, request) {
+    const steps = request.steps.map((step) => (step.do === "open" ? { ...step, url: step.url.replace(":8080", `:${machine.app.port}`) } : step));
+    const played = await machine.stage.play({ ...request, steps });
+    machine.played.push(request.steps);
+    return played;
+  }
+
+  async take(machine) { const take = await machine.stage.take(); return { ...take, bytes: await readFile(take.file) }; }
+  state(machine) { return fetch(`http://127.0.0.1:${machine.app.port}/api/state`).then((r) => r.json()); }
+
+  async close() {
+    await Promise.all(this.#all.map(async ({ dir, app, browser, tab }) => {
+      const ended = new Promise((done) => browser.once("exit", done));
+      await tab.send("Browser.close").catch(() => {});
+      await Promise.all([ended, app.close()]);
+      await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    }));
+  }
+}

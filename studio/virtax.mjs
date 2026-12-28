@@ -1,0 +1,80 @@
+// The machines Pickup films in, on virtax. Everything it makes carries one label, so that all of it can be found and removed.
+import { setTimeout as sleep } from "node:timers/promises";
+import { connect, GiB } from "virtax";
+
+export class VirtaxMachines {
+  #client; #network; #labels; #image; #credentials; #service;
+
+  static async open({ project, image, credentials, service = "pickup-stage" }) {
+    const machines = new VirtaxMachines();
+    machines.#client = await connect();
+    machines.#labels = { pickup: project };
+    machines.#image = image;
+    machines.#credentials = credentials;
+    machines.#service = service;
+    machines.#network = await machines.#client.network.create({ name: `pickup-${project}`, labels: machines.#labels });
+    return machines;
+  }
+
+  // No egress: a filmed app cannot reach anything that a retake could not take back.
+  #net() { return this.#client.machine.device.net({ name: "eth0", network: this.#network, egress: false }); }
+
+  async boot(name) {
+    const from = await this.#client.image.oci(this.#image, { labels: this.#labels, ...(this.#credentials && { credentials: this.#credentials }) });
+    const machine = await this.#client.machine.create({
+      name, from, cpus: 2, memory: GiB(2), labels: this.#labels, devices: [this.#net()], services: [{ service: this.#service, config: { browser: 9222 } }],
+    });
+    await this.#client.machine.until(machine, "running");
+    for (let tries = 0; ; tries++) {
+      try {
+        await this.play(machine, { steps: [], pace: 0 });
+        return machine;
+      } catch (error) {
+        if (tries === 120) throw error;
+        await sleep(500);
+      }
+    }
+  }
+
+  // Memory, processes and disk, at one instant. The stage's before-capture hook has ended the open film by then.
+  capture(machine, name) { return this.#client.machine.capture(machine, { name, labels: this.#labels }, { wait: true }); }
+
+  // A new machine that carries on from that instant.
+  async copy(point, name) {
+    const machine = await this.#client.machine.create({ name, labels: this.#labels, from: await this.#client.image.point(point), devices: [this.#net()] });
+    await this.#client.machine.until(machine, "running");
+    return machine;
+  }
+
+  async #call(machine, method, request) {
+    const bytes = await this.#client.machine.service(machine, this.#service).unary(`/pickup.Stage/${method}`, new TextEncoder().encode(JSON.stringify(request)));
+    const { ok, problem } = JSON.parse(new TextDecoder().decode(bytes));
+    if (problem) throw new Error(problem);
+    return ok;
+  }
+
+  play(machine, request) { return this.#call(machine, "Play", request); }
+
+  async take(machine) {
+    const take = await this.#call(machine, "Take", {});
+    return { ...take, bytes: await this.#client.machine.fs.read(machine, take.file) };
+  }
+
+  async run(machine, command) {
+    const { code, output, errors } = await this.#client.machine.exec(machine, command);
+    if (code !== 0) throw new Error(new TextDecoder().decode(errors));
+    return new TextDecoder().decode(output);
+  }
+
+  async close() {
+    const mine = { labels: this.#labels };
+    const { machine, point, disk, network } = this.#client;
+    await Promise.all((await machine.list(mine)).map(async (each) => {
+      await machine.stop(each, { force: true }, { wait: true });
+      await machine.remove(each, { disks: "all" });
+    }));
+    await Promise.all((await point.list(mine)).map((each) => point.remove(each)));
+    await Promise.all((await disk.list(mine)).map((each) => disk.remove(each)));
+    await network.remove(this.#network);
+  }
+}

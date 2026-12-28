@@ -1,0 +1,7 @@
+#!/bin/sh
+# The app and the browser that films it. If either ends, the machine does.
+mkdir -p /data
+DB=/data/savings.db node /sample/server.mjs &
+chromium --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --hide-scrollbars --no-first-run \
+  --remote-debugging-port=9222 --user-data-dir=/data/browser about:blank &
+wait -n 2>/dev/null || wait

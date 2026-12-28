@@ -1,0 +1,44 @@
+name: virtax
+on: workflow_dispatch
+permissions:
+  contents: read
+  packages: write
+jobs:
+  first-test:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: What this computer is
+        run: uname -r; nproc; free -h; df -h /; ls -l /dev/kvm
+      - name: Build the images
+        env: { TOKEN: "${{ github.token }}" }
+        run: |
+          machine=ghcr.io/${GITHUB_REPOSITORY,,}/machine:$GITHUB_SHA
+          stage=127.0.0.1:5000/stage:$GITHUB_SHA # the worker fetches its own services' images from this computer
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker run -d -p 127.0.0.1:5000:5000 registry:2
+          docker build -f stage/Dockerfile -t "$stage" . && docker push "$stage"
+          docker build -f machine/Dockerfile -t "$machine" . && docker push "$machine"
+          printf 'MACHINE_IMAGE=%s\nSTAGE_IMAGE=%s\n' "$machine" "$stage" >> "$GITHUB_ENV"
+      - name: Make room
+        # virtax holds writes back while the disk has little free. Nothing here uses these toolchains.
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/share/swift /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL; df -h /
+      - name: Install virtax
+        run: |
+          cluster/up > "$RUNNER_TEMP/api"
+          . "$RUNNER_TEMP/api"
+          echo "::add-mask::$VIRTAX_API_KEY"
+          printf 'VIRTAX_API=%s\nVIRTAX_API_KEY=%s\n' "$VIRTAX_API" "$VIRTAX_API_KEY" >> "$GITHUB_ENV"
+      - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg && npm ci
+      - name: The first test
+        env: { IMAGE_USER: "${{ github.actor }}", IMAGE_PASSWORD: "${{ github.token }}" }
+        run: node test/virtax.mjs out
+      - name: What virtax said
+        if: failure()
+        run: sudo journalctl -u 'virtax*' --no-pager -n 300; sudo tail -n 50 /var/lib/virtax/services/*/*/log; sudo dmesg | tail -30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: films, path: out }
