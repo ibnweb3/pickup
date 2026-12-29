@@ -2,8 +2,12 @@
   "name": "pickup",
   "private": true,
   "type": "module",
-  "dependencies": { "virtax": "0.1.25" },
-  "engines": { "node": ">=22.13" },
+  "dependencies": {
+    "virtax": "0.1.26"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "sample": "node sample/server.mjs",
     "test": "node --test test/*.test.mjs"
