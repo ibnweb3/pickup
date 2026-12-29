@@ -2,7 +2,6 @@ name: virtax
 on: workflow_dispatch
 permissions:
   contents: read
-  packages: write
 jobs:
   test:
     runs-on: ubuntu-26.04
@@ -14,16 +13,19 @@ jobs:
       - name: What this computer is
         run: uname -r; nproc; free -h; df -h /; ls -l /dev/kvm
       - name: Build the images
-        env: { TOKEN: "${{ github.token }}" }
+        env: { OWN_APP: "${{ secrets.OWN_APP }}" }
         run: |
-          machine=ghcr.io/${GITHUB_REPOSITORY,,}/machine:$GITHUB_SHA
-          stage=127.0.0.1:5000/stage:$GITHUB_SHA # the worker fetches its own services' images from this computer
-          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker run -d -p 127.0.0.1:5000:5000 registry:2
-          docker build -f stage/Dockerfile -t "$stage" . && docker push "$stage"
-          docker build -f machine/Dockerfile -t "$machine" --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
-          for try in 1 2 3; do docker push -q "$machine" && break; [ "$try" -lt 3 ]; sleep 10; done
-          printf 'MACHINE_IMAGE=%s\nSTAGE_IMAGE=%s\n' "$machine" "$stage" >> "$GITHUB_ENV"
+          docker build -q -t sample sample
+          made=$(cluster/images sample)
+          eval "$made"
+          echo "::add-mask::$IMAGE_PASSWORD"
+          sed 's/^export //' <<< "$made" >> "$GITHUB_ENV"
+          # An app that is not ours, given to the test without being shown: a folder with a Dockerfile and scenes.mjs.
+          if [ -n "$OWN_APP" ]; then
+            mkdir "$RUNNER_TEMP/own" && base64 -d <<< "$OWN_APP" | tar xz -C "$RUNNER_TEMP/own"
+            docker build -q -t own "$RUNNER_TEMP/own"
+            cluster/images own | sed -n 's/^export MACHINE_IMAGE=/OWN_IMAGE=/p' >> "$GITHUB_ENV"
+          fi
       - name: Make room
         # virtax holds writes back while the disk has little free. Nothing here uses these toolchains.
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/share/swift /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL; df -h /
@@ -35,8 +37,12 @@ jobs:
           printf 'VIRTAX_API=%s\nVIRTAX_API_KEY=%s\n' "$VIRTAX_API" "$VIRTAX_API_KEY" >> "$GITHUB_ENV"
       - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg && npm ci
       - name: The test
-        env: { IMAGE_USER: "${{ github.actor }}", IMAGE_PASSWORD: "${{ github.token }}" }
+        timeout-minutes: 12
         run: node test/virtax.mjs out
+      - name: Somebody's own app
+        if: "!cancelled() && env.OWN_IMAGE != ''"
+        timeout-minutes: 8
+        run: node test/own-app.mjs "$RUNNER_TEMP/own" out/own
       - name: What virtax said
         if: failure()
         run: sudo journalctl -u 'virtax*' --no-pager -n 300; sudo tail -n 50 /var/lib/virtax/services/*/*/log; sudo dmesg | tail -30

@@ -7,26 +7,38 @@ export class Differs extends Error {}
 // The dialog that is open, if there is one, in its own words but not its buttons'.
 const DIALOG = `((dialog) => dialog ? " because of: " + [...dialog.querySelectorAll("button")].reduce((text, { innerText }) => text.replace(innerText, ""), dialog.innerText).trim().replace(/\\s+/g, " ") : "")(document.querySelector("dialog[open], [role=dialog], [role=alertdialog]"))`;
 
-// What a viewer could tell about a step's target: is it there, can it be clicked, what is it called.
-const look = (at) => `(() => {
-  const target = document.querySelector(${JSON.stringify(at)});
+// What a viewer could tell about a step's target: is it there, can it be clicked, what is it called. An app may give its
+// elements new ids each time. One that is not found by its selector is looked for by the kind and name it had `before`.
+const look = (at, before, scroll) => `(() => {
+  const called = (e) => e.localName + ": " + (e.labels?.[0]?.innerText ?? e.innerText).trim();
+  let target = document.querySelector(${JSON.stringify(at)});
+  if (!target && ${Boolean(before)}) {
+    const same = [...document.querySelectorAll(${JSON.stringify(before?.split(":")[0] ?? "")})].filter((e) => e.checkVisibility() && called(e) === ${JSON.stringify(before ?? "")});
+    if (same.length === 1) target = same[0];
+  }
   if (!target?.checkVisibility()) return { problem: "is not on the page" };
-  target.scrollIntoView({ block: "nearest" });
   const box = target.getBoundingClientRect();
   const x = box.x + box.width / 2, y = box.y + box.height / 2;
   const top = document.elementFromPoint(x, y);
   if (target.disabled) return { problem: "cannot be used now" };
-  if (top !== target && !target.contains(top)) return { problem: "is covered" + ${DIALOG} };
-  const label = target.labels?.[0]?.innerText ?? target.innerText;
-  return { x, y, label: target.localName + ": " + label.trim() };
+  if (top !== target && !target.contains(top)) { // out of sight, or under something such as a header that stays put
+    if (${scroll} && !${DIALOG}) target.scrollIntoView({ block: "center", behavior: "smooth" });
+    return { problem: "is covered" + ${DIALOG} };
+  }
+  return { x, y, label: called(target) };
 })()`;
 
 // The lines on the page, without those that hold a number: a balance may well change in a retake, a message may not.
 const LINES = `document.body.innerText.split("\\n").map((line) => line.trim()).filter((line) => line && !/\\d/.test(line))`;
 
-async function find(browser, at) {
-  let seen;
-  await until(async () => !(seen = await browser.run(look(at))).problem, 3000, "").catch((error) => { if (!seen) throw error; });
+async function find(browser, at, before) {
+  let seen, scrolled = false;
+  await until(async () => {
+    const last = seen;
+    seen = await browser.run(look(at, before, !scrolled));
+    scrolled ||= seen.problem?.startsWith("is covered");
+    return !seen.problem && last?.x === seen.x && last.y === seen.y; // a target that still moves would be missed
+  }, 3000, "").catch((error) => { if (!seen) throw error; });
   if (seen.problem) throw new Differs(`${at} ${seen.problem}`);
   return seen;
 }
@@ -78,15 +90,16 @@ async function play(browser, step, pace, before) {
     await sleep(250 * pace);
     return null;
   }
-  const target = await find(browser, step.at);
+  const target = await find(browser, step.at, before);
   if (before && before !== target.label) throw new Differs(`${step.at} was "${before}" and is now "${target.label}"`);
   await browser.moveTo(target.x, target.y, 550 * pace);
   await browser.press();
   if (step.do === "type") {
-    await browser.run(`document.querySelector(${JSON.stringify(step.at)}).select()`);
-    for (const letter of step.text) {
+    await browser.run(`((field) => field.select ? field.select() : getSelection().selectAllChildren(field))(document.activeElement)`); // the click gave it the focus
+    const began = performance.now();
+    for (const [i, letter] of [...step.text].entries()) {
       await browser.send("Input.insertText", { text: letter });
-      await sleep(70 * pace);
+      await sleep(Math.max(0, began + (i + 1) * 70 * pace - performance.now()));
     }
   } else if (step.do !== "click") {
     throw new Error(`no step is called "${step.do}"`);

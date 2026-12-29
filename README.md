@@ -6,16 +6,26 @@ I build software for hackathons, and after hours of building I spend hours more 
 
 Built on [virtax](https://virtax.dev) for its Holiday Hackathon. Work in progress: what has been shown to work is listed here, and nothing else is claimed.
 
+## How it goes
+
+1. Click through a scene in the live picture of your app. Nothing is filmed yet.
+2. Press **Film this scene**. Pickup goes back to before your first click and films a clean take of what you did.
+3. Something wrong in scene 2? Press **Redo this scene**. The app is back to that moment, and once scene 2 is filmed again, the later scenes replay themselves.
+4. If a later scene no longer fits, Pickup stops there and says why, and you do that one by hand.
+
+One scene can also be filmed in several versions at the same time, each with its own whole video. Everything the page does is a JSON call to `/api/…`, so a script or an agent can do it too.
+
 ## How it uses virtax
 
 - **A point before every scene.** The app, its database, the browser and anything half typed are kept at one instant.
-- **A machine from that point** for every retake. The first machine is left as it was.
+- **A machine from that point** for every retake, and for every version filmed at the same time. The old points stay, so the old take can be put back.
+- **Sleep.** The main machine hibernates while copies are filmed, which leaves the worker room for them.
 - **A guest service with hooks.** `before-capture` ends the film and puts it on the disk, so no copy wakes up in the middle of one. `after-start-from-point` tells the stage it is a copy.
 - **No egress.** A filmed app cannot reach anything that a retake could not take back.
 
 ## Try it
 
-`npm ci && npm test` films the sample app on your own computer, with ffmpeg and Chromium (`CHROME=` its path). There the machines start again instead of being copied, so it tests the filming and not virtax. The workflow [virtax](.github/workflows/virtax.yml) runs [the test on real virtax](test/virtax.mjs).
+`npm ci && npm test` films the sample app on your own computer, with ffmpeg and Chromium (`CHROME=` its path). `node test/page-here.mjs` opens the page the same way. There the machines start again instead of being copied, so this shows the filming and not virtax: whatever the app kept in memory is lost. The workflow [virtax](.github/workflows/virtax.yml) runs [the test on real virtax](test/virtax.mjs). With a cluster of your own (`cluster/up` makes one out of a spare Linux computer), `node studio/main.mjs` opens the page on it.
 
 ## Made with AI
 

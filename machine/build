@@ -1,0 +1,8 @@
+#!/bin/bash
+# Puts an app that already runs in a container into a machine Pickup can film in: machine/build APP_IMAGE MACHINE_IMAGE
+# The app keeps its own system, files and start command. It is not changed, and need not know about Pickup.
+set -euo pipefail
+app=${1:?the image of your app} machine=${2:?what to call the machine\'s image}
+cd "$(dirname "$0")/.."
+docker image inspect "$app" > /dev/null 2>&1 || docker pull "$app"
+docker build -f machine/Dockerfile --build-arg "APP=$app" --build-arg "CONFIG=$(docker image inspect "$app" --format '{{json .Config}}')" -t "$machine" "${@:3}" .

@@ -1,0 +1,40 @@
+#!/bin/bash
+# Makes the images a cluster of one needs to film an app, and keeps them on this computer:
+#   eval "$(cluster/images APP_IMAGE [ADDRESS])"      ADDRESS is where the app answers, http://127.0.0.1:PORT/ unless given
+set -euo pipefail
+app=${1:?the image of your app}
+cd "$(dirname "$0")/.."
+kept="$HOME/.pickup-cluster"
+mkdir -p "$kept/auth"
+{
+  docker image inspect "$app" > /dev/null 2>&1 || docker pull "$app"
+  port=$(docker image inspect "$app" | jq -r '.[0].Config.ExposedPorts // {} | keys[0] // "" | split("/")[0]')
+  url=${2:-${port:+http://127.0.0.1:$port/}}
+  : "${url:?the image does not say its port: give the address too}"
+
+  # Two stores. virtax fetches its own services' images from anywhere, but a machine's only from a store that asks for a
+  # password, and never over loopback. Docker's own address is private and on every computer that has Docker.
+  store=$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')
+  if [ ! -s "$kept/password" ]; then
+    (umask 077; openssl rand -hex 24 > "$kept/password")
+    docker run --rm --entrypoint htpasswd httpd:2 -Bbn pickup "$(cat "$kept/password")" > "$kept/auth/htpasswd"
+  fi
+  docker start pickup-services 2> /dev/null || docker run -d --name pickup-services --restart always -p 127.0.0.1:5000:5000 registry:2
+  docker start pickup-machines 2> /dev/null || docker run -d --name pickup-machines --restart always -p 127.0.0.1:5001:5000 -p "$store:5001:5000" \
+    -v "$kept/auth:/auth:ro" -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=pickup -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd registry:2
+  until curl -so /dev/null http://127.0.0.1:5000/v2/ && curl -so /dev/null http://127.0.0.1:5001/v2/; do sleep 1; done
+  docker login 127.0.0.1:5001 -u pickup --password-stdin < "$kept/password"
+
+  # Each image is named by what is in it, so that virtax never takes an old one for a new one.
+  keep() { # LOCAL_NAME STORE NAME
+    local tag; tag=$(docker image inspect "$1" --format '{{.Id}}' | cut -d: -f2 | cut -c1-12)
+    docker tag "$1" "$2/$3:$tag"
+    docker push -q "$2/$3:$tag"
+    kept_as=$3:$tag
+  }
+  docker build -q -f stage/Dockerfile -t pickup-stage .
+  keep pickup-stage 127.0.0.1:5000 stage; stage=127.0.0.1:5000/$kept_as
+  machine/build "$app" pickup-machine
+  keep pickup-machine 127.0.0.1:5001 machine; machine=$store:5001/$kept_as
+} >&2
+printf 'export %s=%q\n' STAGE_IMAGE "$stage" MACHINE_IMAGE "$machine" APP_URL "$url" IMAGE_USER pickup IMAGE_PASSWORD "$(cat "$kept/password")"

@@ -57,7 +57,7 @@ export class Hands {
 
   // Typing is one step, however many keys it took: this field, holding what it holds now.
   async #typed() {
-    const field = await this.#browser.run(`((e) => "value" in e ? { at: (${NAME})(e), text: e.value } : null)(document.activeElement)`);
+    const field = await this.#browser.run(`((e) => "value" in e || e.isContentEditable ? { at: (${NAME})(e), text: e.value ?? e.innerText } : null)(document.activeElement)`);
     if (!field) return;
     if (this.#steps.at(-1)?.at === field.at) this.#steps.pop();
     this.#steps.push({ do: "type", ...field });

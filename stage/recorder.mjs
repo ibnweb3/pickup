@@ -20,7 +20,7 @@ export class Recorder {
     recorder.file = file;
     await browser.picture();
     recorder.#encoder = spawn("ffmpeg", ["-v", "error", "-y", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", `${FPS}`, "-i", "-",
-      "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", ...COLOURS, "-video_track_timescale", "15360", file], { stdio: ["pipe", "ignore", "pipe"] });
+      "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", ...COLOURS, "-video_track_timescale", "15360", "-movie_timescale", "15360", file], { stdio: ["pipe", "ignore", "pipe"] });
     recorder.#encoder.stderr.on("data", (text) => { recorder.#problem += text; });
     recorder.#encoder.stdin.on("error", () => {}); // its exit code says what went wrong
     recorder.#ended = once(recorder.#encoder, "close");

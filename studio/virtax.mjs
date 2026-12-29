@@ -10,7 +10,8 @@ export class VirtaxMachines {
     machines.#client = await connect();
     machines.#labels = { pickup: project };
     machines.#image = image;
-    machines.#credentials = credentials;
+    // Kept by the cluster, not only shown to it: it fetches from a private address only where it keeps a credential.
+    if (credentials) machines.#credentials = await machines.#client.registryCredential.create({ registry: image.split("/")[0], ...credentials, name: `pickup-${project}`, labels: machines.#labels });
     machines.#service = service;
     machines.#network = await machines.#client.network.create({ name: `pickup-${project}`, labels: machines.#labels });
     return machines;
@@ -97,5 +98,6 @@ export class VirtaxMachines {
     await Promise.all((await point.list(mine)).map((each) => point.remove(each)));
     await Promise.all((await disk.list(mine)).map((each) => disk.remove(each)));
     await network.remove(this.#network);
+    if (this.#credentials) await this.#client.registryCredential.remove(this.#credentials);
   }
 }

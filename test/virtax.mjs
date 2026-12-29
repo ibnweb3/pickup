@@ -93,4 +93,4 @@ try {
   await machines.close().catch((error) => { problem ??= `could not clean up: ${error.stack}`; });
 }
 await writeFile(path(out, "results.json"), JSON.stringify({ checks, times, problem: problem ?? null }, null, 2));
-if (problem || checks.some(({ passed }) => !passed)) process.exit(1);
+process.exit(problem || checks.some(({ passed }) => !passed) ? 1 : 0);

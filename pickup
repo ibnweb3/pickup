@@ -1,0 +1,12 @@
+#!/bin/bash
+# Films any web app that runs in a Linux container, on this computer:   ./pickup APP_IMAGE [ADDRESS]
+# It installs virtax, which adds a kernel module and services, so use a spare Linux server and not the one you work on.
+# It needs Docker, Node 22.13 or newer, ffmpeg, jq, and a kernel virtax supports.
+set -euo pipefail
+[ $# -gt 0 ] || { sed -n '2,4s/^# //p' "$0"; exit 1; }
+cd "$(dirname "$0")"
+for each in docker node npm ffmpeg jq curl openssl; do command -v "$each" > /dev/null || { echo "Install $each first." >&2; exit 1; }; done
+made=$(cluster/images "$@"); eval "$made"
+virtax=$(cluster/up); eval "$virtax"
+npm ci --silent
+exec node studio/main.mjs

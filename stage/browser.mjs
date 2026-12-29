@@ -25,7 +25,7 @@ export class Browser {
   #next = 1;
   #calls = new Map();
   #listeners = new Map();
-  #loading = new Set();
+  #loading = new Map(); // each request to when its answer was last heard from, or undefined while there is none
   #waiting = [];
   newest = { seq: 0, jpeg: undefined }; // the last picture the page sent
   pointer = { x: 640, y: 700 };
@@ -38,7 +38,8 @@ export class Browser {
     }, 20_000, "the browser did not start");
     await browser.#open(tab.webSocketDebuggerUrl);
     browser.size = { width, height };
-    browser.on("Network.requestWillBeSent", ({ requestId }) => browser.#loading.add(requestId));
+    browser.on("Network.requestWillBeSent", ({ requestId }) => browser.#loading.set(requestId, undefined));
+    for (const part of ["Network.responseReceived", "Network.dataReceived"]) browser.on(part, ({ requestId }) => browser.#loading.has(requestId) && browser.#loading.set(requestId, performance.now()));
     for (const end of ["Network.loadingFinished", "Network.loadingFailed"]) browser.on(end, ({ requestId }) => browser.#loading.delete(requestId));
     await Promise.all([
       browser.send("Page.enable"),
@@ -46,6 +47,8 @@ export class Browser {
       browser.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }),
       browser.send("Page.addScriptToEvaluateOnNewDocument", { source: POINTER }),
     ]);
+    // alert() and confirm() stop the page and cannot be filmed, so they are answered with OK.
+    browser.on("Page.javascriptDialogOpening", () => browser.send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {}));
     browser.on("Page.screencastFrame", ({ data, sessionId }) => {
       browser.#show(Buffer.from(data, "base64"));
       browser.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
@@ -89,28 +92,33 @@ export class Browser {
     return result.value;
   }
 
-  // Waits until nothing is being fetched and the page has drawn what came.
+  // Waits until what was asked for has come and the page has drawn it. Some answers never end, such as a stream of news or
+  // one the page does not read to its end, so an answer that has gone quiet counts as come, and none is waited for for ever.
   async settle() {
-    await until(() => this.#loading.size === 0, 10_000, "the page kept loading");
+    const quiet = () => [...this.#loading.values()].every((heard) => heard && performance.now() - heard > 300);
+    await until(quiet, 10_000, "").catch(() => {});
+    this.#loading.clear();
     await this.run("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
     if (this.#loading.size) await this.settle();
   }
 
   async open(url) {
-    const { errorText } = await this.send("Page.navigate", { url });
-    if (errorText) throw new Error(`${url}: ${errorText}`);
+    let errorText;
+    await until(async () => !({ errorText } = await this.send("Page.navigate", { url })).errorText, 60_000, "") // the app may still be starting
+      .catch(() => { throw new Error(`${url} does not answer: ${errorText}`); });
     await until(() => this.run("document.readyState === 'complete'").catch(() => false), 10_000, `${url} did not finish loading`);
     await this.settle();
   }
 
   async moveTo(x, y, ms) {
     const from = this.pointer;
-    const moves = Math.max(1, Math.round(ms / 16));
-    for (let i = 1; i <= moves; i++) {
-      const eased = 1 - (1 - i / moves) ** 3;
+    const began = performance.now();
+    for (let done = 0; done < 1; ) {
+      done = ms ? Math.min(1, (performance.now() - began) / ms) : 1; // by the clock, so that a busy computer does not slow it down
+      const eased = 1 - (1 - done) ** 3;
       this.pointer = { x: from.x + (x - from.x) * eased, y: from.y + (y - from.y) * eased };
       await this.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...this.pointer });
-      if (i < moves) await sleep(16);
+      if (done < 1) await sleep(16);
     }
   }
 

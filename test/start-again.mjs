@@ -14,12 +14,17 @@ const chrome = process.env.CHROME ?? [
   join(process.env.LOCALAPPDATA ?? homedir(), "ms-playwright/chromium-1260/chrome-win64/chrome.exe"),
 ].find(existsSync);
 
+const sample = (dir) => startApp({ port: 0, file: join(dir, "savings.db") });
+
 export class StartAgain {
-  #all = new Set();
+  #all = new Set(); #app;
+
+  // `app` starts the app with its files in a folder of its own, and answers { port, close }.
+  constructor(app = sample) { this.#app = app; }
 
   async boot() {
     const dir = await mkdtemp(join(tmpdir(), "pickup-"));
-    const app = await startApp({ port: 0, file: join(dir, "savings.db") });
+    const app = await this.#app(dir);
     const browser = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${join(dir, "profile")}`, "--no-first-run", "--hide-scrollbars", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
     const port = await new Promise((resolve, reject) => {
       let said = "";
@@ -41,7 +46,7 @@ export class StartAgain {
     return machine;
   }
 
-  open(machine, url) { machine.url = url; return machine.stage.open({ url: url.replace(":8080", `:${machine.app.port}`) }); }
+  open(machine, url) { machine.url = url; return machine.stage.open({ url: Object.assign(new URL(url), { port: machine.app.port }).href }); }
   look(machine, after) { return machine.stage.look({ after }); }
   touch(machine, event) { return machine.stage.touch(event); }
   steps(machine) { return machine.stage.steps(); }
