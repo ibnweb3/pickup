@@ -2,6 +2,8 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { until } from "./browser.mjs";
 
+const PATIENCE = 8000; // how long something may take to come, on a busy computer
+
 export class Differs extends Error {}
 
 // The dialog that is open, if there is one, in its own words but not its buttons'.
@@ -16,7 +18,8 @@ async function waiting(camera, work) {
 
 // What a viewer could tell about a step's target: is it there, can it be clicked, what is it called. An app may give its
 // elements new ids each time. One that is not found by its selector is looked for by the kind and name it had `before`.
-const look = ({ at, where = [0.5, 0.5] }, before, scroll) => `(() => {
+const look = ({ at, where = [0.5, 0.5] }, before, scroll) => `(async () => {
+  await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))); // two looks are never at the same picture
   const called = (e) => e.localName + ": " + (e.labels?.[0]?.innerText ?? e.innerText).trim();
   let target = document.querySelector(${JSON.stringify(at)});
   if (!target && ${Boolean(before)}) {
@@ -48,7 +51,7 @@ async function find(browser, step, before) {
     seen = await browser.run(look(step, before, !scrolled));
     scrolled ||= seen.problem?.startsWith("is covered");
     return !seen.problem && last?.x === seen.x && last.y === seen.y; // a target that still moves would be missed
-  }, 3000, "").catch((error) => { if (!seen) throw error; });
+  }, PATIENCE, "").catch((error) => { if (!seen) throw error; });
   if (seen.problem) throw new Differs(`${step.at} ${seen.problem}`);
   return seen;
 }
@@ -60,7 +63,7 @@ async function ending(browser, began, before) {
   let ended = await now();
   if (!before) return ended;
   const missing = () => before.lines.find((line) => !ended.lines.includes(line));
-  await until(async () => { ended = await now(); return !missing() && Boolean(ended.dialog) === Boolean(before.dialog); }, 3000, "").catch(() => {
+  await until(async () => { ended = await now(); return !missing() && Boolean(ended.dialog) === Boolean(before.dialog); }, PATIENCE, "").catch(() => {
     throw new Differs(missing() ? `"${missing()}" did not appear${ended.dialog}` : ended.dialog ? `the page ended with a message:${ended.dialog.slice(" because of:".length)}` : "the message at the end did not come up");
   });
   return ended;
@@ -91,12 +94,12 @@ export async function act(browser, steps, { pace = 1, expect, camera } = {}) {
 async function play(browser, step, pace, before, camera) {
   if (step.do === "see") {
     const there = `document.body.innerText.includes(${JSON.stringify(step.text)})`;
-    await waiting(camera, until(() => browser.run(there), (step.within ?? 3) * 1000, "")).catch(async () => { throw new Differs(`"${step.text}" did not appear${await browser.run(DIALOG)}`); });
+    await waiting(camera, until(() => browser.run(there), (step.within ?? PATIENCE / 1000) * 1000, "")).catch(async () => { throw new Differs(`"${step.text}" did not appear${await browser.run(DIALOG)}`); });
     return null;
   }
   if (step.do === "ready") { // no viewer sees this, so it can be anything a selector can say
     const ready = `Boolean(document.querySelector(${JSON.stringify(step.at)}))`;
-    await waiting(camera, until(() => browser.run(ready), (step.within ?? 3) * 1000, "")).catch(() => { throw new Differs(`${step.at} did not come`); });
+    await waiting(camera, until(() => browser.run(ready), (step.within ?? PATIENCE / 1000) * 1000, "")).catch(() => { throw new Differs(`${step.at} did not come`); });
     return null;
   }
   if (step.do === "rest") { await sleep(step.seconds * 1000 * pace); return null; }
@@ -106,10 +109,17 @@ async function play(browser, step, pace, before, camera) {
     await sleep(250 * pace);
     return null;
   }
-  const target = await find(browser, step, before);
+  let target = await waiting(camera, find(browser, step, before));
   if (before && !sameName(before, target.label)) throw new Differs(`${step.at} was "${before}" and is now "${target.label}"`);
   if (step.do !== "type" || !target.focused) {
     await browser.moveTo(target.x, target.y, 550 * pace);
+    for (let tries = 0; tries < 5; tries++) { // the page may have moved it while the pointer was on its way
+      const now = await find(browser, step, before);
+      if (now.x === target.x && now.y === target.y) break;
+      camera?.told.push({ moved: step.at, from: [target.x, target.y], to: [now.x, now.y] });
+      target = now;
+      await browser.moveTo(target.x, target.y, 150 * pace);
+    }
     await browser.press();
   }
   if (step.do === "type") {

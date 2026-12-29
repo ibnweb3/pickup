@@ -25,7 +25,7 @@ jobs:
       - name: What this computer is
         run: uname -r; nproc; free -h; df -h /; ls -l /dev/kvm
       - name: Build the images
-        env: { OWN_APP: "${{ matrix.film == 'own' && secrets.OWN_APP || '' }}" }
+        env: { OWN_APP: "${{ startsWith(matrix.film, 'own') && secrets.OWN_APP || '' }}" }
         run: |
           docker build -q -t sample sample
           made=$(cluster/images sample)

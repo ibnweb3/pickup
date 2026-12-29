@@ -1,7 +1,7 @@
 // Films an app that is not ours: node test/own-app.mjs FOLDER OUT [here]
 // FOLDER/scenes.mjs says where the app answers, what to do in it, which scene 2 was meant, and what it must have saved.
 // "here" runs it on this computer without virtax, with the app started by FOLDER/here.mjs.
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join as path, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { join } from "../studio/join.mjs";
@@ -26,8 +26,10 @@ try {
   await timed("start", () => studio.open(address));
   for (const scene of scenes) {
     const stopped = await timed("film", () => studio.film(scene));
+    if (stopped) await writeFile(path(out, "stopped.jpg"), Buffer.from((await machines.look(studio.machine)).jpeg, "base64"));
     if (stopped) throw new Error(`"${scene.name}", step ${stopped.step}: ${stopped.why}`);
     check(`films "${scene.name}"`, true, studio.cut.scenes.at(-1).take.frames);
+    for (const each of studio.cut.scenes.at(-1).take.told) if (each.moved) console.log("moved", JSON.stringify(each));
   }
   await join(studio.cut, path(out, "before.mp4"));
   const kept = studio.cut.scenes[0].take.sha256;
