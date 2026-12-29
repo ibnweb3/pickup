@@ -29,7 +29,6 @@ try {
     if (stopped) await writeFile(path(out, "stopped.jpg"), Buffer.from((await machines.look(studio.machine)).jpeg, "base64"));
     if (stopped) throw new Error(`"${scene.name}", step ${stopped.step}: ${stopped.why}`);
     check(`films "${scene.name}"`, true, studio.cut.scenes.at(-1).take.frames);
-    for (const each of studio.cut.scenes.at(-1).take.told) if (each.moved) console.log("moved", JSON.stringify(each));
   }
   await join(studio.cut, path(out, "before.mp4"));
   const kept = studio.cut.scenes[0].take.sha256;

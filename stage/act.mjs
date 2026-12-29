@@ -116,7 +116,6 @@ async function play(browser, step, pace, before, camera) {
     for (let tries = 0; tries < 5; tries++) { // the page may have moved it while the pointer was on its way
       const now = await find(browser, step, before);
       if (now.x === target.x && now.y === target.y) break;
-      camera?.told.push({ moved: step.at, from: [target.x, target.y], to: [now.x, now.y] });
       target = now;
       await browser.moveTo(target.x, target.y, 150 * pace);
     }

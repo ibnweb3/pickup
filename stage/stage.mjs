@@ -25,7 +25,7 @@ export class Stage {
 
   // Plays a scene, on film when it is given a take to file it under. The film stays open: the capture that follows ends it.
   async play({ steps, take, pace, expect }) {
-    await this.#ending; // a copy may have been made while a film was being ended
+    await this.#ending?.catch(() => {}); // a copy may have been made while a film was being ended
     if (this.#recorder) throw new Error("the last take is still open");
     if (take !== undefined) {
       this.#recorder = await Recorder.start(this.#browser, join(this.#dir, `${take}.mp4`));
@@ -69,18 +69,13 @@ export class Stage {
 
   async #finish(recorder, by) {
     const began = performance.now();
-    const ms = {};
-    const mark = (what) => { ms[what] = Math.round(performance.now() - began); };
     const words = { first: this.#began, last: await this.#browser.words() };
-    mark("words");
-    await recorder.finish(mark);
-    mark("encoded");
+    await recorder.finish();
     const file = await open(recorder.file, "r+");
     try {
       await file.sync();
-      mark("synced");
       const sha256 = createHash("sha256").update(await file.readFile()).digest("hex");
-      this.#take = { file: recorder.file, frames: recorder.frames, repeated: recorder.repeated, sha256, words, ms, told: recorder.told, endedBy: by, endedInMs: Math.round(performance.now() - began) };
+      this.#take = { file: recorder.file, frames: recorder.frames, repeated: recorder.repeated, sha256, words, endedBy: by, endedInMs: Math.round(performance.now() - began) };
     } finally {
       await file.close();
     }

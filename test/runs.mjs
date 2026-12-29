@@ -7,7 +7,7 @@ const runs = await Promise.all(Array.from({ length: Number(count) }, async (_, i
   return readFile(file, "utf8").then(JSON.parse, () => ({ ms: {}, passed: false, why: "it ended before the test began" }));
 }));
 const passed = runs.filter((run) => run.passed);
-const columns = { "Go back": (run) => run.ms["go back"] / 1000, "Film scene 2 again": (run) => run.ms["film scene 2 again"] / 1000, "Scene 3 replays": (run) => run.ms["scene 3 replays"] / 1000, "First machine, MiB": (run) => run.first, "A copy, MiB": (run) => run.copy };
+const columns = { "Go back": (run) => run.ms["go back"] / 1000, "Film scene 2 again": (run) => run.ms["film scene 2 again"] / 1000, "Scene 3 replays": (run) => run.ms["scene 3 replays"] / 1000, "Slowest film to close": (run) => run.closed / 1000, "First machine, MiB": (run) => run.first, "A copy, MiB": (run) => run.copy };
 const shown = (value, name) => (Number.isFinite(value) ? (name.endsWith("MiB") ? String(Math.round(value)) : `${value.toFixed(1)} s`) : "");
 const row = (cells) => `| ${cells.join(" | ")} |`;
 const middle = (pick) => { const all = passed.map(pick).sort((a, b) => a - b); return (all[Math.floor((all.length - 1) / 2)] + all[Math.ceil((all.length - 1) / 2)]) / 2; };

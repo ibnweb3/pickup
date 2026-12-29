@@ -36,18 +36,12 @@ try {
   machines = await VirtaxMachines.open({ project: `repeat-${Date.now()}`, image, credentials: password && { username, password } });
   const state = async (machine) => JSON.parse(await machines.run(machine, ["node", "-e", "fetch('http://127.0.0.1:8080/api/state').then(r=>r.text()).then(t=>process.stdout.write(t))"]));
   const studio = new Studio(machines, out);
+  const closed = []; // how long each film took to end, which virtax waits for, but not for more than ten seconds
   const none = await settled();
   await does("start the machine", () => studio.open(address));
   run.first = (await settled()) - none;
-  await does("film three scenes", async () => {
-    for (const scene of scenes) {
-      const began = performance.now();
-      played(await studio.film(scene));
-      const { endedInMs, ms, frames, told } = studio.cut.scenes.at(-1).take;
-      console.log(scene.name, JSON.stringify({ whole: Math.round(performance.now() - began), endedInMs, ms, frames }));
-      for (const each of told) console.log("told", JSON.stringify(each));
-    }
-  });
+  await does("film three scenes", async () => { for (const scene of scenes) played(await studio.film(scene)); });
+  closed.push(...studio.cut.scenes.map(({ take }) => take.endedInMs));
   const before = await state(studio.machine);
   must(before.balance === 5000, "the mistake was not made");
   const [opening] = studio.cut.scenes;
@@ -56,6 +50,7 @@ try {
   await does("go back", () => studio.back(2));
   await does("film scene 2 again", async () => played(await studio.film(deposit(500))));
   await does("scene 3 replays", async () => { await studio.catchUp(); played(studio.stopped); });
+  closed.push(...studio.cut.scenes.slice(1).map(({ take }) => take.endedInMs));
   await does("check the app", async () => {
     const now = await state(studio.machine);
     must(now.balance === 500 && now.deposits === 1, `the balance is ${now.balance}`);
@@ -68,6 +63,7 @@ try {
     must((await likeness(studio.cut.scenes[0].take.file, studio.cut.scenes[1].take.file)) > 35, "scene 2 does not begin where scene 1 ended");
   });
 
+  run.closed = Math.max(...closed);
   const alone = await settled();
   const copy = await does("copy a machine", () => machines.copy(studio.cut.points[1], "copy"));
   must((await state(copy)).balance === 0, "the copy is not as it was before scene 2");

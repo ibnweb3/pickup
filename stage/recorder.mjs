@@ -2,16 +2,6 @@
 // so each tick writes the newest one.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
-
-// For finding out why an ending is slow: where the processors' time went, in ms since they started, and the encoder's own.
-function spent(pid) {
-  try {
-    const [user, , system, idle, wait, , , steal] = readFileSync("/proc/stat", "utf8").split("\n")[0].split(/ +/).slice(1).map((n) => n * 10);
-    const own = readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1].split(" ");
-    return { user, system, idle, wait, steal, own: own[11] * 10, ownSystem: own[12] * 10, state: own[0], faults: Number(own[7]) };
-  } catch { return undefined; }
-}
 
 export const FPS = 30;
 
@@ -37,7 +27,6 @@ export class Recorder {
     recorder.#encoder.stdin.on("error", () => {}); // its exit code says what went wrong
     recorder.#ended = once(recorder.#encoder, "close");
     recorder.#start = performance.now();
-    recorder.told = [{ at: 0, ...spent(recorder.#encoder.pid) }];
     recorder.#tick();
     recorder.#roll();
     return recorder;
@@ -56,17 +45,11 @@ export class Recorder {
   }
 
   // Ends the file on exactly what is on screen now, so the next scene begins on the same picture.
-  async finish(mark = () => {}) {
+  async finish() {
     clearInterval(this.#timer);
-    const tell = () => this.told.push({ at: Math.round(performance.now() - this.#start), left: this.#encoder.stdin.writableLength, ...spent(this.#encoder.pid) });
-    tell();
-    const telling = setInterval(tell, 1000);
-    const last = await this.#browser.picture();
-    mark("picture");
-    this.#encoder.stdin.end(last);
+    this.#encoder.stdin.end(await this.#browser.picture());
     this.frames++;
     const [code] = await this.#ended;
-    clearInterval(telling);
     if (code !== 0) throw new Error(`ffmpeg could not finish ${this.file}: ${this.#problem.trim()}`);
   }
 }

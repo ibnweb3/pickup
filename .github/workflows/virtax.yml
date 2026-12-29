@@ -52,7 +52,11 @@ jobs:
           echo "::add-mask::$VIRTAX_API_KEY"
           echo "::add-mask::$DOOR_KEY"
           sed 's/^export //' "$RUNNER_TEMP/api" >> "$GITHUB_ENV"
-      - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg && npm ci
+      - run: |
+          # Now and then the mirror crawls, and another try gets another one.
+          get() { sudo timeout 150 apt-get update -q && sudo timeout 150 apt-get install -yq --no-install-recommends ffmpeg; }
+          get || get || get
+          npm ci
       - name: The test
         if: env.FILM == 'sample'
         timeout-minutes: 12
@@ -68,9 +72,7 @@ jobs:
       - name: One of many runs
         if: startsWith(env.FILM, 'repeat')
         timeout-minutes: 8
-        run: |
-          vmstat -t 1 > out-vmstat.txt & top -b -d 2 -n 200 | grep -E '^top|virtax|vmm|kworker|ksm' > out-top.txt &
-          node test/repeat.mjs out; code=$?; mkdir -p out; mv out-*.txt out/; exit $code
+        run: node test/repeat.mjs out
       - name: What virtax said
         if: failure()
         run: sudo journalctl -u 'virtax*' --no-pager -n 300; sudo tail -n 50 /var/lib/virtax/services/host/*/log; sudo dmesg | tail -30
