@@ -3,9 +3,9 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { connect, GiB } from "virtax";
 
 export class VirtaxMachines {
-  #client; #network; #labels; #image; #credentials; #service;
+  #client; #network; #labels; #image; #credentials; #service; #scale;
 
-  static async open({ project, image, credentials, service = "pickup-stage" }) {
+  static async open({ project, image, credentials, service = "pickup-stage", scale = 1 }) {
     const machines = new VirtaxMachines();
     machines.#client = await connect();
     machines.#labels = { pickup: project };
@@ -13,6 +13,7 @@ export class VirtaxMachines {
     // Kept by the cluster, not only shown to it: it fetches from a private address only where it keeps a credential.
     if (credentials) machines.#credentials = await machines.#client.registryCredential.create({ registry: image.split("/")[0], ...credentials, name: `pickup-${project}`, labels: machines.#labels });
     machines.#service = service;
+    machines.#scale = scale; // 1.5 films in 1920 by 1080, with the page laid out as before
     machines.#network = await machines.#client.network.create({ name: `pickup-${project}`, labels: machines.#labels });
     return machines;
   }
@@ -23,7 +24,7 @@ export class VirtaxMachines {
   async boot(name, image = this.#image) {
     const from = await this.#client.image.oci(image, { labels: this.#labels, ...(this.#credentials && { credentials: this.#credentials }) });
     const machine = await this.#client.machine.create({
-      name, from, cpus: 2, memory: GiB(2), labels: this.#labels, devices: [this.#net()], services: [{ service: this.#service, config: { browser: 9222 } }],
+      name, from, cpus: 2, memory: GiB(2), labels: this.#labels, devices: [this.#net()], services: [{ service: this.#service, config: { browser: 9222, scale: this.#scale } }],
     });
     await this.#client.machine.until(machine, "running");
     for (let tries = 0; ; tries++) {

@@ -25,7 +25,7 @@ await serveGuestService(
       if (stage) return;
       await mkdir(TAKES, { recursive: true });
       // Not awaited: init waits for this answer, and the browser may still be starting.
-      Browser.connect(config?.browser ?? 9222).then((browser) => { stage = new Stage(browser, TAKES); }, (error) => { console.error(error); process.exit(1); });
+      Browser.connect(config?.browser ?? 9222, { scale: config?.scale }).then((browser) => { stage = new Stage(browser, TAKES); }, (error) => { console.error(error); process.exit(1); });
     },
     async hook({ moment }) {
       if (moment === "before-capture") await stage?.beforeCapture();

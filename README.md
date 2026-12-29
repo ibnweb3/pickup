@@ -4,7 +4,13 @@ One scene of your software demo went wrong. Pickup takes the whole running app b
 
 I build software for hackathons, and after hours of building I spend hours more on the demo video. One mistake changes the app and spoils every scene that follows. Pickup is for that evening.
 
-Built on [virtax](https://virtax.dev) for its Holiday Hackathon. Work in progress: what has been shown to work is listed here, and nothing else is claimed.
+Built on [virtax](https://virtax.dev) for its Holiday Hackathon.
+
+| The deposit should have been 500 | Redo, 0.9 seconds later |
+| - | - |
+| ![Pickup's page with the app showing a balance of 5,000 after three filmed scenes](docs/page/wrong.jpg) | ![The app back at a balance of 0, with "A new laptop" still typed in its box, and the last scene marked "Will replay itself"](docs/page/back.jpg) |
+
+The balance is 0 again, the words that were half typed are still in their box, and the rate, which the app keeps only in its memory, is the same.
 
 ## How it goes
 
@@ -13,7 +19,18 @@ Built on [virtax](https://virtax.dev) for its Holiday Hackathon. Work in progres
 3. Something wrong in scene 2? Press **Redo this scene**. The app is back to that moment, and once scene 2 is filmed again, the later scenes replay themselves.
 4. If a later scene no longer fits, Pickup stops there and says why, and you do that one by hand.
 
+![Pickup stopped at scene 3: the app says "Save at least 100 before you set a goal", and Pickup shows that as the reason](docs/page/stopped.jpg)
+
 One scene can also be filmed in several versions at the same time, each with its own whole video. Everything the page does is a JSON call to `/api/…`, so a script or an agent can do it too.
+
+![Two versions of one scene, 250 and 750, filmed at the same time, with the second one playing](docs/page/versions.jpg)
+
+## What is new
+
+- **You go back, not start over.** Nothing is reset, seeded or scripted again: the redo starts from the running app as it was, memory and half-typed words included.
+- **Only the scene you redo needs you.** Later scenes replay your own clicks and typing on the new state, and each one is checked as it replays.
+- **It does not hide a scene that no longer fits.** It stops there and gives the app's own words as the reason.
+- **Two machines can go back as one,** which is what lets Pickup film itself.
 
 ## How it uses virtax
 
@@ -27,6 +44,8 @@ One scene can also be filmed in several versions at the same time, each with its
 ## Pickup films itself
 
 Pickup is a web app too, so [it films its own page](test/itself.mjs) while that page films another app. The page runs in a machine without internet and asks for the app's machine [through the door](door/door.mjs). Going back then has to take both machines back, or the page would show an app that has moved on: [each point of the one includes a point of the other](studio/within.mjs).
+
+It also filmed the demo video: after the animated opening, every scene is Pickup's, filmed on virtax in 1920 by 1080 ([run 1](https://github.com/ibnweb3/pickup/actions/runs/52553644681), [run 2](https://github.com/ibnweb3/pickup/actions/runs/52556665038)). One scene did not show what it should, so only that one was done again, from the point before it. The voice, music, zooms and labels were added afterwards.
 
 ## Does it work every time?
 
@@ -50,7 +69,7 @@ On a spare Linux server with Docker, Node, ffmpeg and jq, and the image your app
 ./pickup my-app http://127.0.0.1:3000/
 ```
 
-It installs virtax there, puts your app and a browser in one machine, and opens the page. Your app is not changed: it keeps its own system, files and start command, in any language.
+It installs virtax there, puts your app and a browser in one machine, and opens the page. Your app is not changed: it keeps its own system, files and start command, in any language. Put `FULL_HD=1` in front to film in 1920 by 1080 instead of 1280 by 720.
 
 It works for web apps that run in one Linux container, database included. The machine has no internet, because a payment or an email cannot be taken back by going back, so an app that needs outside services needs stand-ins for them in its container. A drop-down's own list and the browser's own pop-ups are not in the picture: pop-ups are answered with OK.
 
@@ -60,4 +79,4 @@ It works for web apps that run in one Linux container, database included. The ma
 
 ## Made with AI
 
-The code was written with an AI coding assistant, directed by me.
+The code was written with an AI coding assistant, directed by me. The voice in the demo video is AI-generated too.

@@ -18,10 +18,10 @@ const chrome = process.env.CHROME ?? [
 const sample = (dir) => startApp({ port: 0, file: join(dir, "savings.db") });
 
 export class StartAgain {
-  #all = new Set(); #app;
+  #all = new Set(); #app; #scale;
 
   // `app` starts the app with its files in a folder of its own, and answers { port, close }.
-  constructor(app = sample) { this.#app = app; }
+  constructor(app = sample, scale = 1) { this.#app = app; this.#scale = scale; }
 
   #made = 0;
   async boot(name) {
@@ -35,7 +35,7 @@ export class StartAgain {
       browser.stderr.on("data", (text) => { const found = /127\.0\.0\.1:(\d+)/.exec((said += text)); if (found) resolve(Number(found[1])); });
       browser.once("exit", () => reject(new Error(`the browser ended: ${said}`)));
     });
-    const tab = await Browser.connect(port);
+    const tab = await Browser.connect(port, { scale: this.#scale });
     const machine = { id, dir, app, browser, tab, stage: new Stage(tab, dir), played: [] };
     this.#all.add(machine);
     return machine;

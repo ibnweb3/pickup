@@ -32,7 +32,7 @@ export class Browser {
   newest = { seq: 0, jpeg: undefined }; // the last picture the page sent
   pointer = { x: 640, y: 700 };
 
-  static async connect(port, { width = 1280, height = 720 } = {}) {
+  static async connect(port, { width = 1280, height = 720, scale = 1 } = {}) {
     const browser = new Browser();
     const tab = await until(async () => {
       const tabs = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json()).catch(() => []);
@@ -51,7 +51,7 @@ export class Browser {
     await Promise.all([
       browser.send("Page.enable"),
       browser.send("Network.enable"),
-      browser.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }),
+      browser.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: false }),
       browser.send("Page.addScriptToEvaluateOnNewDocument", { source: POINTER }),
     ]);
     // alert() and confirm() stop the page and cannot be filmed, so they are answered with OK.
@@ -60,7 +60,7 @@ export class Browser {
       browser.#show(Buffer.from(data, "base64"));
       browser.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
     });
-    await browser.send("Page.startScreencast", { format: "jpeg", quality: 92, maxWidth: width, maxHeight: height });
+    await browser.send("Page.startScreencast", { format: "jpeg", quality: 92, maxWidth: width * scale, maxHeight: height * scale });
     return browser;
   }
 
