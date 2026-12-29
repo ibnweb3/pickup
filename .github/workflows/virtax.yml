@@ -1,5 +1,8 @@
 name: virtax
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      films: { description: "What to film, each on a computer of its own", default: '["sample", "own", "itself"]' }
 permissions:
   contents: read
 jobs:
@@ -8,7 +11,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      matrix: { film: [sample, own, itself] } # each on a computer and a virtax of its own
+      matrix: { film: "${{ fromJSON(inputs.films) }}" } # each on a computer and a virtax of its own
     env: { FILM: "${{ matrix.film }}" }
     steps:
       - uses: actions/checkout@v4
@@ -57,6 +60,10 @@ jobs:
         if: env.FILM == 'itself'
         timeout-minutes: 10
         run: node test/itself.mjs out/itself
+      - name: One of many runs
+        if: startsWith(env.FILM, 'repeat')
+        timeout-minutes: 8
+        run: node test/repeat.mjs out
       - name: What virtax said
         if: failure()
         run: sudo journalctl -u 'virtax*' --no-pager -n 300; sudo tail -n 50 /var/lib/virtax/services/host/*/log; sudo dmesg | tail -30
