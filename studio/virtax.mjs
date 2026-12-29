@@ -20,8 +20,8 @@ export class VirtaxMachines {
   // No egress: a filmed app cannot reach anything that a retake could not take back.
   #net() { return this.#client.machine.device.net({ name: "eth0", network: this.#network, egress: false }); }
 
-  async boot(name) {
-    const from = await this.#client.image.oci(this.#image, { labels: this.#labels, ...(this.#credentials && { credentials: this.#credentials }) });
+  async boot(name, image = this.#image) {
+    const from = await this.#client.image.oci(image, { labels: this.#labels, ...(this.#credentials && { credentials: this.#credentials }) });
     const machine = await this.#client.machine.create({
       name, from, cpus: 2, memory: GiB(2), labels: this.#labels, devices: [this.#net()], services: [{ service: this.#service, config: { browser: 9222 } }],
     });

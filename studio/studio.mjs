@@ -27,9 +27,12 @@ export class Studio {
 
   constructor(machines, dir) { this.#machines = machines; this.#dir = dir; }
 
-  async open(url) {
+  // `first` are steps to take before anything is filmed, such as waiting for the app to be ready.
+  async open(url, first = []) {
     this.machine = await this.#machines.boot("stage");
     await this.#machines.open(this.machine, url);
+    const { stopped } = await this.#machines.play(this.machine, { steps: first, pace: 0 });
+    if (stopped) throw new Error(`the app was not ready: ${stopped.why}`);
     this.cut = { scenes: [], points: [await this.#machines.capture(this.machine, "before-1")] };
   }
 

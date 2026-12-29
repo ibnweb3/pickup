@@ -34,7 +34,9 @@ mkdir -p "$kept/auth"
   }
   docker build -q -f stage/Dockerfile -t pickup-stage .
   keep pickup-stage 127.0.0.1:5000 stage; stage=127.0.0.1:5000/$kept_as
+  docker build -q -f door/Dockerfile -t pickup-door .
+  keep pickup-door 127.0.0.1:5000 door; door=127.0.0.1:5000/$kept_as
   machine/build "$app" pickup-machine
   keep pickup-machine 127.0.0.1:5001 machine; machine=$store:5001/$kept_as
 } >&2
-printf 'export %s=%q\n' STAGE_IMAGE "$stage" MACHINE_IMAGE "$machine" APP_URL "$url" IMAGE_USER pickup IMAGE_PASSWORD "$(cat "$kept/password")"
+printf 'export %s=%q\n' STAGE_IMAGE "$stage" DOOR_IMAGE "$door" MACHINE_IMAGE "$machine" APP_URL "$url" IMAGE_USER pickup IMAGE_PASSWORD "$(cat "$kept/password")"

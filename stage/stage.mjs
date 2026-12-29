@@ -33,7 +33,7 @@ export class Stage {
     }
     let played;
     try {
-      played = await act(this.#browser, steps, { pace, expect });
+      played = await act(this.#browser, steps, { pace, expect, camera: this.#recorder });
     } finally {
       if (!played || played.stopped) await this.#discard(); // half a scene is no take, and the next one needs the camera
     }

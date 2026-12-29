@@ -34,11 +34,17 @@ export class Hands {
   async #touch({ click, text, key, scroll }) {
     if (click) {
       const [x, y] = click;
-      const at = await this.#browser.run(`((target) => target && (${NAME})(target.closest("a, button, input, textarea, select, label, summary, [role], [onclick]") ?? target))(document.elementFromPoint(${Number(x)}, ${Number(y)}))`);
-      if (!at) return;
+      const found = await this.#browser.run(`((hit) => {
+        if (!hit) return null;
+        const target = hit.closest("a, button, input, textarea, select, label, summary, [role], [onclick]") ?? hit;
+        const { x, y, width, height } = target.getBoundingClientRect();
+        const wide = width * height > (innerWidth * innerHeight) / 5; // a map or a drawing: it matters where on it
+        return { at: (${NAME})(target), ...(wide && { where: [(${Number(x)} - x) / width, (${Number(y)} - y) / height] }) };
+      })(document.elementFromPoint(${Number(x)}, ${Number(y)}))`);
+      if (!found) return;
       await this.#browser.moveTo(x, y, 0);
       await this.#browser.press();
-      this.#steps.push({ do: "click", at });
+      this.#steps.push({ do: "click", ...found });
     } else if (scroll) {
       await this.#browser.send("Input.dispatchMouseEvent", { type: "mouseWheel", ...this.#browser.pointer, deltaX: 0, deltaY: Number(scroll) });
       return; // a played step scrolls to its target by itself

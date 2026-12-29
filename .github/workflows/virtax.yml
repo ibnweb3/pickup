@@ -5,7 +5,11 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-26.04
-    timeout-minutes: 40
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: { film: [sample, own, itself] } # each on a computer and a virtax of its own
+    env: { FILM: "${{ matrix.film }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -13,7 +17,7 @@ jobs:
       - name: What this computer is
         run: uname -r; nproc; free -h; df -h /; ls -l /dev/kvm
       - name: Build the images
-        env: { OWN_APP: "${{ secrets.OWN_APP }}" }
+        env: { OWN_APP: "${{ matrix.film == 'own' && secrets.OWN_APP || '' }}" }
         run: |
           docker build -q -t sample sample
           made=$(cluster/images sample)
@@ -26,6 +30,10 @@ jobs:
             docker build -q -t own "$RUNNER_TEMP/own"
             cluster/images own | sed -n 's/^export MACHINE_IMAGE=/OWN_IMAGE=/p' >> "$GITHUB_ENV"
           fi
+          if [ "$FILM" = itself ]; then
+            docker build -q -t pickup .
+            cluster/images pickup | sed -n 's/^export MACHINE_IMAGE=/ITSELF_IMAGE=/p' >> "$GITHUB_ENV"
+          fi
       - name: Make room
         # virtax holds writes back while the disk has little free. Nothing here uses these toolchains.
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/share/swift /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL; df -h /
@@ -34,18 +42,24 @@ jobs:
           cluster/up > "$RUNNER_TEMP/api"
           . "$RUNNER_TEMP/api"
           echo "::add-mask::$VIRTAX_API_KEY"
-          printf 'VIRTAX_API=%s\nVIRTAX_API_KEY=%s\n' "$VIRTAX_API" "$VIRTAX_API_KEY" >> "$GITHUB_ENV"
+          echo "::add-mask::$DOOR_KEY"
+          sed 's/^export //' "$RUNNER_TEMP/api" >> "$GITHUB_ENV"
       - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg && npm ci
       - name: The test
+        if: env.FILM == 'sample'
         timeout-minutes: 12
         run: node test/virtax.mjs out
       - name: Somebody's own app
         if: "!cancelled() && env.OWN_IMAGE != ''"
         timeout-minutes: 8
         run: node test/own-app.mjs "$RUNNER_TEMP/own" out/own
+      - name: Pickup films itself
+        if: env.FILM == 'itself'
+        timeout-minutes: 10
+        run: node test/itself.mjs out/itself
       - name: What virtax said
         if: failure()
-        run: sudo journalctl -u 'virtax*' --no-pager -n 300; sudo tail -n 50 /var/lib/virtax/services/*/*/log; sudo dmesg | tail -30
+        run: sudo journalctl -u 'virtax*' --no-pager -n 300; sudo tail -n 50 /var/lib/virtax/services/host/*/log; sudo dmesg | tail -30
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: films, path: out }
+        with: { name: "films-${{ matrix.film }}", path: out }

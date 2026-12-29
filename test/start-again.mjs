@@ -22,9 +22,11 @@ export class StartAgain {
   // `app` starts the app with its files in a folder of its own, and answers { port, close }.
   constructor(app = sample) { this.#app = app; }
 
-  async boot() {
+  #made = 0;
+  async boot(name) {
+    const id = `here-${++this.#made}`;
     const dir = await mkdtemp(join(tmpdir(), "pickup-"));
-    const app = await this.#app(dir);
+    const app = await this.#app(dir, id, name);
     const browser = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${join(dir, "profile")}`, "--no-first-run", "--hide-scrollbars", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
     const port = await new Promise((resolve, reject) => {
       let said = "";
@@ -32,15 +34,15 @@ export class StartAgain {
       browser.once("exit", () => reject(new Error(`the browser ended: ${said}`)));
     });
     const tab = await Browser.connect(port);
-    const machine = { dir, app, browser, tab, stage: new Stage(tab, dir), played: [] };
+    const machine = { id, dir, app, browser, tab, stage: new Stage(tab, dir), played: [] };
     this.#all.add(machine);
     return machine;
   }
 
   async capture(machine) { await machine.stage.beforeCapture(); return { url: machine.url, played: [...machine.played] }; }
 
-  async copy(point) {
-    const machine = await this.boot();
+  async copy(point, name) {
+    const machine = await this.boot(name);
     await this.open(machine, point.url);
     for (const steps of point.played) await this.play(machine, { steps, pace: 0 });
     return machine;

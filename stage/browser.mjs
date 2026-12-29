@@ -26,6 +26,8 @@ export class Browser {
   #calls = new Map();
   #listeners = new Map();
   #loading = new Map(); // each request to when its answer was last heard from, or undefined while there is none
+  #since = new Set(); // the addresses fetched since the last click or key
+  #again = new Map(); // how often each was fetched again without one
   #waiting = [];
   newest = { seq: 0, jpeg: undefined }; // the last picture the page sent
   pointer = { x: 640, y: 700 };
@@ -38,7 +40,12 @@ export class Browser {
     }, 20_000, "the browser did not start");
     await browser.#open(tab.webSocketDebuggerUrl);
     browser.size = { width, height };
-    browser.on("Network.requestWillBeSent", ({ requestId }) => browser.#loading.set(requestId, undefined));
+    browser.on("Network.requestWillBeSent", ({ requestId, request: { method, url } }) => {
+      const [address] = url.split("?");
+      if (method === "GET" && browser.#since.has(address)) browser.#again.set(address, (browser.#again.get(address) ?? 0) + 1);
+      browser.#since.add(address);
+      if (!(browser.#again.get(address) > 3)) browser.#loading.set(requestId, undefined); // what a page fetches over and over by itself is news, and there is no end to it
+    });
     for (const part of ["Network.responseReceived", "Network.dataReceived"]) browser.on(part, ({ requestId }) => browser.#loading.has(requestId) && browser.#loading.set(requestId, performance.now()));
     for (const end of ["Network.loadingFinished", "Network.loadingFailed"]) browser.on(end, ({ requestId }) => browser.#loading.delete(requestId));
     await Promise.all([
@@ -123,12 +130,14 @@ export class Browser {
   }
 
   async key(key) {
+    this.#since.clear();
     const { code, windowsVirtualKeyCode, text } = KEYS[key];
     await this.send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", key, code, windowsVirtualKeyCode, text });
     await this.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode });
   }
 
   async press() {
+    this.#since.clear();
     const at = { ...this.pointer, button: "left", clickCount: 1 };
     await this.send("Input.dispatchMouseEvent", { type: "mousePressed", ...at });
     await this.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at });

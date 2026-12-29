@@ -10,7 +10,7 @@ const COLOURS = ["-vf", "scale=in_range=pc:in_color_matrix=bt601:out_range=tv:ou
   "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"];
 
 export class Recorder {
-  #browser; #encoder; #ended; #timer; #start; #problem = "";
+  #browser; #encoder; #ended; #timer; #start; #problem = ""; #paused;
   frames = 0;
   repeated = 0; // ticks that came late and were filled with the picture there was
 
@@ -26,9 +26,15 @@ export class Recorder {
     recorder.#ended = once(recorder.#encoder, "close");
     recorder.#start = performance.now();
     recorder.#tick();
-    recorder.#timer = setInterval(() => recorder.#tick(), 1000 / FPS);
+    recorder.#roll();
     return recorder;
   }
+
+  #roll() { this.#timer = setInterval(() => this.#tick(), 1000 / FPS); }
+
+  // Leaves a wait out of the film.
+  pause() { clearInterval(this.#timer); this.#paused = performance.now(); }
+  resume() { this.#start += performance.now() - this.#paused; this.#paused = undefined; this.#roll(); }
 
   #tick() {
     const due = Math.floor(((performance.now() - this.#start) * FPS) / 1000) + 1;
