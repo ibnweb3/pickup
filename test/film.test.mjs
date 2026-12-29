@@ -60,7 +60,7 @@ test("stops where the page is not the same any more, and goes on from a scene do
   await studio.back(2);
   await studio.film(deposit(50));
   await studio.catchUp();
-  assert.deepEqual(studio.stopped, { scene: 3, name: "Set the goal", step: 2, why: '"You are saving for: A new laptop" did not appear because of: Save at least 100 before you set a goal. OK' });
+  assert.deepEqual(studio.stopped, { scene: 3, name: "Set the goal", step: 2, why: '"You are saving for: A new laptop" did not appear because of: Save at least 100 before you set a goal.' });
 
   // By hand: put 100 in first, then set the goal. The clicks land where a person would see the targets.
   const at = (selector) => studio.machine.tab.run(`(({ x, y, width, height }) => [x + width / 2, y + height / 2])(document.querySelector("${selector}").getBoundingClientRect())`);

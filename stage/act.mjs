@@ -4,8 +4,8 @@ import { until } from "./browser.mjs";
 
 export class Differs extends Error {}
 
-// The dialog that is open, if there is one, in a few words.
-const DIALOG = `((dialog) => dialog ? " because of: " + dialog.innerText.trim().replace(/\\s+/g, " ") : "")(document.querySelector("dialog[open], [role=dialog], [role=alertdialog]"))`;
+// The dialog that is open, if there is one, in its own words but not its buttons'.
+const DIALOG = `((dialog) => dialog ? " because of: " + [...dialog.querySelectorAll("button")].reduce((text, { innerText }) => text.replace(innerText, ""), dialog.innerText).trim().replace(/\\s+/g, " ") : "")(document.querySelector("dialog[open], [role=dialog], [role=alertdialog]"))`;
 
 // What a viewer could tell about a step's target: is it there, can it be clicked, what is it called.
 const look = (at) => `(() => {
