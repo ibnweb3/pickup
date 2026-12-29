@@ -32,5 +32,7 @@ await serveGuestService(
       if (moment === "after-start-from-point") stage?.afterCopy();
     },
   },
-  { methods: { "/pickup.Stage/Play": answers((request) => stage.play(request)), "/pickup.Stage/Take": answers(() => stage.take()) } },
+  { methods: Object.fromEntries(["open", "look", "touch", "steps", "play", "take"].map((does) => [
+    `/pickup.Stage/${does[0].toUpperCase()}${does.slice(1)}`, answers((request) => stage[does](request)),
+  ])) },
 );

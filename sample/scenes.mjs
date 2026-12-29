@@ -1,7 +1,8 @@
+export const address = "http://127.0.0.1:8080/";
+
 // The demo that the tests film. Scene 2 has the mistake: 5000 where 500 was meant.
 export const scenes = [
   { name: "Open an account", steps: [
-    { do: "open", url: "http://127.0.0.1:8080/" },
     { do: "type", at: "#name", text: "Sam" },
     { do: "click", at: "#open" },
     { do: "type", at: "#goal", text: "A new laptop" }, // left unsent: only the browser knows it until scene 3

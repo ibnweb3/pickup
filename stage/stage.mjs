@@ -3,27 +3,37 @@ import { createHash } from "node:crypto";
 import { open, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { act } from "./act.mjs";
+import { Hands } from "./hands.mjs";
 import { Recorder } from "./recorder.mjs";
 
 export class Stage {
-  #browser; #dir; #recorder; #take;
+  #browser; #dir; #recorder; #take; #hands; #began;
   copies = 0; // how many times this memory was copied into a new machine
 
-  constructor(browser, dir) { this.#browser = browser; this.#dir = dir; }
+  constructor(browser, dir) { this.#browser = browser; this.#dir = dir; this.#hands = new Hands(browser); }
+
+  open({ url }) { return this.#browser.open(url); }
+
+  async look({ after }) {
+    const { seq, jpeg } = await this.#browser.look(after);
+    return { seq, jpeg: jpeg.toString("base64") };
+  }
+
+  // Someone tries the scene by hand. Nothing is filmed: what they did comes back as steps, to be played for the camera.
+  touch(event) { return this.#hands.touch(event); }
+  steps() { return this.#hands.steps(); }
 
   // Plays a scene, on film when it is given a take to file it under. The film stays open: the capture that follows ends it.
   async play({ steps, take, pace, expect }) {
     if (this.#recorder) throw new Error("the last take is still open");
-    const opens = steps[0]?.do === "open"; // the page a film begins on is opened before the camera runs
-    if (opens) await this.#browser.open(steps[0].url);
     if (take !== undefined) {
       this.#recorder = await Recorder.start(this.#browser, join(this.#dir, `${take}.mp4`));
       this.#take = undefined;
+      this.#began = await this.#browser.words();
     }
     let played;
     try {
-      played = await act(this.#browser, opens ? steps.slice(1) : steps, { pace, expect: opens ? expect?.slice(1) : expect });
-      if (opens) played = { ...played, seen: [null, ...played.seen], ...(played.stopped && { stopped: { ...played.stopped, step: played.stopped.step + 1 } }) };
+      played = await act(this.#browser, steps, { pace, expect });
     } finally {
       if (!played || played.stopped) await this.#discard(); // half a scene is no take, and the next one needs the camera
     }
@@ -54,12 +64,13 @@ export class Stage {
     if (!recorder) return;
     this.#recorder = undefined;
     const began = performance.now();
+    const words = { first: this.#began, last: await this.#browser.words() };
     await recorder.finish();
     const file = await open(recorder.file, "r+");
     try {
       await file.sync();
       const sha256 = createHash("sha256").update(await file.readFile()).digest("hex");
-      this.#take = { file: recorder.file, frames: recorder.frames, repeated: recorder.repeated, sha256, endedBy: by, endedInMs: Math.round(performance.now() - began) };
+      this.#take = { file: recorder.file, frames: recorder.frames, repeated: recorder.repeated, sha256, words, endedBy: by, endedInMs: Math.round(performance.now() - began) };
     } finally {
       await file.close();
     }

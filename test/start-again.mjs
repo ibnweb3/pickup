@@ -15,7 +15,7 @@ const chrome = process.env.CHROME ?? [
 ].find(existsSync);
 
 export class StartAgain {
-  #all = [];
+  #all = new Set();
 
   async boot() {
     const dir = await mkdtemp(join(tmpdir(), "pickup-"));
@@ -28,36 +28,42 @@ export class StartAgain {
     });
     const tab = await Browser.connect(port);
     const machine = { dir, app, browser, tab, stage: new Stage(tab, dir), played: [] };
-    this.#all.push(machine);
+    this.#all.add(machine);
     return machine;
   }
 
-  async capture(machine) { await machine.stage.beforeCapture(); return { played: [...machine.played] }; }
+  async capture(machine) { await machine.stage.beforeCapture(); return { url: machine.url, played: [...machine.played] }; }
 
   async copy(point) {
     const machine = await this.boot();
+    await this.open(machine, point.url);
     for (const steps of point.played) await this.play(machine, { steps, pace: 0 });
     return machine;
   }
 
+  open(machine, url) { machine.url = url; return machine.stage.open({ url: url.replace(":8080", `:${machine.app.port}`) }); }
+  look(machine, after) { return machine.stage.look({ after }); }
+  touch(machine, event) { return machine.stage.touch(event); }
+  steps(machine) { return machine.stage.steps(); }
+
   async play(machine, request) {
-    const steps = request.steps.map((step) => (step.do === "open" ? { ...step, url: step.url.replace(":8080", `:${machine.app.port}`) } : step));
-    const played = await machine.stage.play({ ...request, steps });
+    const played = await machine.stage.play(request);
     machine.played.push(request.steps);
     return played;
   }
 
   async take(machine) { const take = await machine.stage.take(); return { ...take, bytes: await readFile(take.file) }; }
   async rest() {}
-  async remove() {} // close() ends them all
   state(machine) { return fetch(`http://127.0.0.1:${machine.app.port}/api/state`).then((r) => r.json()); }
 
-  async close() {
-    await Promise.all(this.#all.map(async ({ dir, app, browser, tab }) => {
-      const ended = new Promise((done) => browser.once("exit", done));
-      await tab.send("Browser.close").catch(() => {});
-      await Promise.all([ended, app.close()]);
-      await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-    }));
+  async remove(machine) {
+    if (!this.#all.delete(machine)) return;
+    const { dir, app, browser, tab } = machine;
+    const ended = new Promise((done) => browser.once("exit", done));
+    await tab.send("Browser.close").catch(() => {});
+    await Promise.all([ended, app.close()]);
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
+
+  async close() { await Promise.all([...this.#all].map((machine) => this.remove(machine))); }
 }

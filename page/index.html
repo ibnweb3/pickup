@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pickup</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/page.css">
+<header>
+  <h1>Pickup</h1>
+  <p id="status" role="status"></p>
+</header>
+<main>
+  <section id="screen" aria-label="Your app">
+    <div id="hands" tabindex="0" role="application" aria-label="Your app, live. Click and type in it to try a scene.">
+      <img id="live" src="/live" alt="" draggable="false">
+    </div>
+    <video id="player" controls muted playsinline hidden></video>
+  </section>
+  <aside>
+    <form id="film">
+      <h2 id="film-title"></h2>
+      <p id="film-help"></p>
+      <label for="name">Scene name</label>
+      <input id="name" name="name" autocomplete="off" spellcheck="false" maxlength="60">
+      <button class="film">Film this scene</button>
+    </form>
+    <section id="scene" hidden>
+      <h2 id="scene-title"></h2>
+      <ol id="steps"></ol>
+      <button id="redo">Redo this scene</button>
+      <form id="ways">
+        <h3>Film other versions</h3>
+        <p>Each version starts from the same moment, and all are filmed at the same time.</p>
+        <div id="rows"></div>
+        <button>Film the versions</button>
+      </form>
+      <p id="no-ways">Nothing is typed in this scene, so there is nothing to vary.</p>
+    </section>
+    <p id="problem" role="alert" hidden></p>
+    <button id="undo" hidden>Put the old take back</button>
+  </aside>
+</main>
+<nav aria-label="Scenes">
+  <ol id="strip"></ol>
+  <div id="whole">
+    <button id="watch" hidden>Watch the whole video</button>
+    <a id="save" download="demo.mp4" hidden>Download</a>
+  </div>
+  <ul id="versions"></ul>
+</nav>
+<script type="module" src="/page.js"></script>
+</html>

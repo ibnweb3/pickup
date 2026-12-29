@@ -1,0 +1,65 @@
+:root {
+  --ink: #15181d; --soft: #59616d; --line: #cbd1d9; --back: #e6e9ed; --card: #fff; --red: #c9340e; --wait: #f3d9a4;
+  color: var(--ink); background: var(--back);
+  font: 16px/1.5 system-ui, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; -webkit-text-size-adjust: 100%;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+::selection { background: var(--ink); color: #fff; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100dvh; display: grid; grid-template-rows: auto 1fr auto; gap: 16px; padding: 16px 24px 24px; }
+h1, h2, h3, p, ol, ul { margin: 0; padding: 0; }
+h1 { font-size: 20px; font-weight: 600; }
+h2 { font-size: 20px; line-height: 1.3; font-weight: 600; }
+h3 { font-size: 16px; font-weight: 600; }
+header { display: flex; align-items: baseline; gap: 16px; }
+#status { color: var(--soft); font-variant-numeric: tabular-nums; }
+.busy #status { color: var(--red); }
+
+main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+#screen { width: min(100%, calc((100dvh - 290px) * 16 / 9)); min-width: min(100%, 480px); justify-self: center; }
+#hands, #player { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 6px; background: var(--card); overflow: hidden; }
+#hands { cursor: crosshair; touch-action: none; }
+#live { display: block; width: 100%; height: 100%; user-select: none; }
+.busy #hands { cursor: wait; }
+#player { background: var(--ink); }
+
+aside, #film, #scene, #ways { display: grid; gap: 12px; align-content: start; }
+aside p { color: var(--soft); }
+label { font-weight: 600; }
+input { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; font: inherit; }
+button, #save { padding: 10px 16px; border: 1px solid var(--ink); border-radius: 6px; background: transparent; color: var(--ink); font: inherit; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer; user-select: none; }
+button.film { border-color: var(--red); background: var(--red); color: #fff; }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 2px solid transparent; box-shadow: 0 0 0 2px var(--back), 0 0 0 4px var(--ink); }
+@media (hover: hover) { button:enabled:hover, #save:hover { background: var(--ink); border-color: var(--ink); color: #fff; } }
+#steps { padding-left: 20px; color: var(--soft); max-height: 130px; overflow: auto; overflow-wrap: anywhere; }
+#ways { margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+#rows { display: grid; gap: 8px; }
+#rows > div { display: flex; gap: 8px; }
+aside #problem { padding: 12px; border-radius: 6px; background: var(--wait); color: var(--ink); overflow-wrap: anywhere; }
+
+/* The strip is the video laid out: a scene is as wide as it is long. */
+nav { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px 24px; align-items: center; }
+#strip { display: flex; list-style: none; min-height: 72px; border-radius: 6px; overflow: auto hidden; background: var(--line); }
+#strip li { flex: var(--long, 4) 1 0; min-width: 120px; display: flex; }
+#strip li + li { border-left: 2px solid var(--back); }
+#strip button { flex: 1; min-width: 0; border: 0; border-radius: 0; padding: 10px 14px; background: var(--card); text-align: left; }
+#strip button[aria-pressed=true] { background: var(--ink); color: #fff; }
+#strip b, #strip small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#strip b { font-weight: 600; }
+#strip small { font-weight: 400; font-size: 14px; font-variant-numeric: tabular-nums; }
+#strip .now button { background: var(--red); color: #fff; }
+#strip .later { padding: 10px 14px; background: repeating-linear-gradient(-45deg, #d9dee4 0 8px, #ccd2da 8px 16px); }
+#strip .later div { min-width: 0; }
+@media (hover: hover) { #strip button:enabled:hover { background: #dfe3e8; color: var(--ink); } }
+#strip button:focus-visible { box-shadow: inset 0 0 0 3px var(--red); }
+#whole { display: flex; gap: 12px; }
+#versions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; list-style: none; }
+#versions:empty { display: none; }
+#versions span { display: block; padding: 10px 14px; border-radius: 6px; background: var(--wait); }
+
+@media (max-width: 900px) {
+  body { padding: 12px; }
+  main, nav { grid-template-columns: minmax(0, 1fr); }
+  #screen { width: 100%; }
+}

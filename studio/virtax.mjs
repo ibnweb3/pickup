@@ -60,6 +60,11 @@ export class VirtaxMachines {
     await this.#client.machine.remove(machine, { disks: "all" });
   }
 
+  async #ask(machine, method, request) {
+    await this.#awake(machine);
+    return this.#call(machine, method, request);
+  }
+
   async #call(machine, method, request) {
     const bytes = await this.#client.machine.service(machine, this.#service).unary(`/pickup.Stage/${method}`, new TextEncoder().encode(JSON.stringify(request)));
     const { ok, problem } = JSON.parse(new TextDecoder().decode(bytes));
@@ -67,10 +72,11 @@ export class VirtaxMachines {
     return ok;
   }
 
-  async play(machine, request) {
-    await this.#awake(machine);
-    return this.#call(machine, "Play", request);
-  }
+  play(machine, request) { return this.#ask(machine, "Play", request); }
+  open(machine, url) { return this.#ask(machine, "Open", { url }); }
+  touch(machine, event) { return this.#ask(machine, "Touch", event); }
+  steps(machine) { return this.#ask(machine, "Steps", {}); }
+  look(machine, after) { return this.#call(machine, "Look", { after }); } // looking alone wakes nobody
 
   async take(machine) {
     const take = await this.#call(machine, "Take", {});

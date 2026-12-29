@@ -13,12 +13,21 @@ const POINTER = `addEventListener("DOMContentLoaded", () => {
   addEventListener("mouseup", () => { dot.style.background = "#17231c66"; }, true);
 });`;
 
+export const KEYS = {
+  Enter: { code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
+  Tab: { code: "Tab", windowsVirtualKeyCode: 9 },
+  Escape: { code: "Escape", windowsVirtualKeyCode: 27 },
+  Backspace: { code: "Backspace", windowsVirtualKeyCode: 8 },
+};
+
 export class Browser {
   #socket;
   #next = 1;
   #calls = new Map();
   #listeners = new Map();
   #loading = new Set();
+  #waiting = [];
+  newest = { seq: 0, jpeg: undefined }; // the last picture the page sent
   pointer = { x: 640, y: 700 };
 
   static async connect(port, { width = 1280, height = 720 } = {}) {
@@ -37,6 +46,11 @@ export class Browser {
       browser.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }),
       browser.send("Page.addScriptToEvaluateOnNewDocument", { source: POINTER }),
     ]);
+    browser.on("Page.screencastFrame", ({ data, sessionId }) => {
+      browser.#show(Buffer.from(data, "base64"));
+      browser.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+    });
+    await browser.send("Page.startScreencast", { format: "jpeg", quality: 92, maxWidth: width, maxHeight: height });
     return browser;
   }
 
@@ -100,13 +114,40 @@ export class Browser {
     }
   }
 
+  async key(key) {
+    const { code, windowsVirtualKeyCode, text } = KEYS[key];
+    await this.send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", key, code, windowsVirtualKeyCode, text });
+    await this.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode });
+  }
+
   async press() {
     const at = { ...this.pointer, button: "left", clickCount: 1 };
     await this.send("Input.dispatchMouseEvent", { type: "mousePressed", ...at });
     await this.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at });
   }
 
-  picture() { return this.send("Page.captureScreenshot", { format: "jpeg", quality: 92 }).then(({ data }) => Buffer.from(data, "base64")); }
+  #show(jpeg) {
+    this.newest = { seq: this.newest.seq + 1, jpeg };
+    for (const wake of this.#waiting.splice(0)) wake();
+  }
+
+  // What is on screen at this instant, which the page may not have sent yet.
+  async picture() {
+    const { data } = await this.send("Page.captureScreenshot", { format: "jpeg", quality: 92 });
+    this.#show(Buffer.from(data, "base64"));
+    return this.newest.jpeg;
+  }
+
+  // Everything a viewer could read, what is typed in the fields too.
+  words() { return this.run(`[document.body.innerText, ...[...document.querySelectorAll("input, textarea, select")].map((field) => field.value)].join("\\n")`); }
+
+  // The next picture after `seq`, or the same one again when nothing has changed for a second.
+  async look(seq) {
+    if (!this.newest.jpeg) await this.picture();
+    if (this.newest.seq === seq) await Promise.race([new Promise((wake) => this.#waiting.push(wake)), sleep(1000)]);
+    return this.newest;
+  }
+
   close() { this.#socket.close(); }
 }
 

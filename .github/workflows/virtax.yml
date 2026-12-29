@@ -4,9 +4,9 @@ permissions:
   contents: read
   packages: write
 jobs:
-  first-test:
+  test:
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,7 +34,7 @@ jobs:
           echo "::add-mask::$VIRTAX_API_KEY"
           printf 'VIRTAX_API=%s\nVIRTAX_API_KEY=%s\n' "$VIRTAX_API" "$VIRTAX_API_KEY" >> "$GITHUB_ENV"
       - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg && npm ci
-      - name: The first test
+      - name: The test
         env: { IMAGE_USER: "${{ github.actor }}", IMAGE_PASSWORD: "${{ github.token }}" }
         run: node test/virtax.mjs out
       - name: What virtax said

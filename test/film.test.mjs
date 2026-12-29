@@ -1,55 +1,71 @@
-// Films the sample app for real. The machines here start again instead of being copied, so this tests the stage, the
-// retake, the stop and the join, and not virtax. test/virtax.mjs does that.
+// Films the sample app for real. The machines here start again instead of being copied, so this tests the stage and the
+// studio, and not virtax. test/virtax.mjs does that.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join as path } from "node:path";
 import { after, before, test } from "node:test";
-import { deposit, scenes } from "../sample/scenes.mjs";
-import { join as joinScenes, likeness } from "../studio/join.mjs";
+import { address, deposit, scenes } from "../sample/scenes.mjs";
+import { join, likeness } from "../studio/join.mjs";
 import { Studio } from "../studio/studio.mjs";
 import { StartAgain } from "./start-again.mjs";
 
 const machines = new StartAgain();
 const sha256 = async (file) => createHash("sha256").update(await readFile(file)).digest("hex");
-let out, studio, first;
+const out = process.env.OUT ?? (await mkdtemp(path(tmpdir(), "pickup-out-")));
+const studio = new Studio(machines, out);
+let first;
 
 before(async () => {
-  out = process.env.OUT ?? (await mkdtemp(join(tmpdir(), "pickup-out-")));
-  studio = new Studio(machines, out);
-  first = await studio.record(scenes);
+  await studio.open(address);
+  for (const scene of scenes) assert.equal(await studio.film(scene), undefined);
+  first = studio.cut;
 });
 after(async () => { await machines.close(); if (!process.env.OUT) await rm(out, { recursive: true, force: true }); });
 
 test("films every scene, and each capture ends its film", async () => {
-  assert.equal((await machines.state(first.machine)).balance, 5000);
-  assert.deepEqual(first.scenes.map(({ take }) => take.endedBy), ["capture", "capture", "asked"]);
-  await joinScenes(first, join(out, "first.mp4"));
-});
-
-test("a scene begins on the picture the last one ended on", async () => {
+  assert.equal((await machines.state(studio.machine)).balance, 5000);
+  assert.deepEqual(first.scenes.map(({ take }) => take.endedBy), ["capture", "capture", "capture"]);
+  await join(first, path(out, "first.mp4"));
   const [one, two, three] = first.scenes.map(({ take }) => take.file);
   for (const db of await Promise.all([likeness(one, two), likeness(two, three)])) assert.ok(db > 35, `${db} dB`);
 });
 
-test("retakes scene 2, and scene 3 plays itself again", async () => {
+test("retakes scene 2, scene 3 plays itself again, and the old cut can be taken back", async () => {
   const kept = await sha256(first.scenes[0].take.file);
-  const { cut, stopped } = await studio.retake(first, 2, deposit(500));
-  assert.equal(stopped, undefined);
-  const { balance, deposits, goal } = await machines.state(cut.machine);
+  await studio.back(2);
+  await studio.film(deposit(500));
+  await studio.catchUp();
+  assert.equal(studio.stopped, undefined);
+  const { balance, deposits, goal } = await machines.state(studio.machine);
   assert.deepEqual({ balance, deposits, goal }, { balance: 500, deposits: 1, goal: "A new laptop" });
-  assert.equal(await sha256(cut.scenes[0].take.file), kept);
-  assert.notEqual(cut.scenes[2].take.sha256, first.scenes[2].take.sha256);
-  await joinScenes(cut, join(out, "retaken.mp4"));
+  assert.equal(await sha256(studio.cut.scenes[0].take.file), kept);
+  assert.notEqual(studio.cut.scenes[2].take.sha256, first.scenes[2].take.sha256);
+  await join(studio.cut, path(out, "retaken.mp4"));
+  await studio.undo();
+  assert.equal(studio.cut, first);
+  assert.equal((await machines.state(studio.machine)).balance, 5000);
 });
 
-test("stops where the page is not the same any more", async () => {
-  const { stopped } = await studio.retake(first, 2, deposit(50));
-  assert.deepEqual(stopped, { scene: 3, step: 2, why: '"You are saving for: A new laptop" did not appear because of: Save at least 100 before you set a goal. OK' });
-});
+test("stops where the page is not the same any more, and goes on from a scene done by hand", async () => {
+  await studio.back(2);
+  await studio.film(deposit(50));
+  await studio.catchUp();
+  assert.deepEqual(studio.stopped, { scene: 3, name: "Set the goal", step: 2, why: '"You are saving for: A new laptop" did not appear because of: Save at least 100 before you set a goal. OK' });
 
-test("films all scenes at once after one quick run", async () => {
-  const cut = await studio.together(scenes);
-  await joinScenes(cut, join(out, "together.mp4"));
+  // By hand: put 100 in first, then set the goal. The clicks land where a person would see the targets.
+  const at = (selector) => studio.machine.tab.run(`(({ x, y, width, height }) => [x + width / 2, y + height / 2])(document.querySelector("${selector}").getBoundingClientRect())`);
+  await studio.touch({ key: "Escape" });
+  await studio.touch({ click: await at("#amount") });
+  for (const text of "1000") await studio.touch({ text });
+  await studio.touch({ key: "Backspace" });
+  await studio.touch({ key: "Enter" });
+  await studio.touch({ click: await at("#set-goal") });
+  await studio.filmTried("Set the goal");
+  assert.deepEqual(studio.cut.scenes[2].steps, [
+    { do: "press", key: "Escape" }, { do: "type", at: "#amount", text: "100" }, { do: "press", key: "Enter" }, { do: "click", at: "#set-goal" },
+  ]);
+  const { balance, goal } = await machines.state(studio.machine);
+  assert.deepEqual({ balance, goal, later: studio.later, stopped: studio.stopped }, { balance: 150, goal: "A new laptop", later: [], stopped: undefined });
 });

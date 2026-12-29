@@ -44,10 +44,15 @@ export async function act(browser, steps, { pace = 1, expect } = {}) {
 }
 
 async function play(browser, step, pace, before) {
-  if (step.do === "open") { await browser.open(step.url); return null; }
   if (step.do === "see") {
     const there = `document.body.innerText.includes(${JSON.stringify(step.text)})`;
     await until(() => browser.run(there), 3000, "").catch(async () => { throw new Differs(`"${step.text}" did not appear${await browser.run(DIALOG)}`); });
+    return null;
+  }
+  if (step.do === "press") {
+    await browser.key(step.key);
+    await browser.settle();
+    await sleep(250 * pace);
     return null;
   }
   const target = await find(browser, step.at);
