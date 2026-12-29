@@ -23,9 +23,21 @@ One scene can also be filmed in several versions at the same time, each with its
 - **A guest service with hooks.** `before-capture` ends the film and puts it on the disk, so no copy wakes up in the middle of one. `after-start-from-point` tells the stage it is a copy.
 - **No egress.** A filmed app cannot reach anything that a retake could not take back.
 
-## Try it
+## Film your own app
 
-`npm ci && npm test` films the sample app on your own computer, with ffmpeg and Chromium (`CHROME=` its path). `node test/page-here.mjs` opens the page the same way. There the machines start again instead of being copied, so this shows the filming and not virtax: whatever the app kept in memory is lost. The workflow [virtax](.github/workflows/virtax.yml) runs [the test on real virtax](test/virtax.mjs). With a cluster of your own (`cluster/up` makes one out of a spare Linux computer), `node studio/main.mjs` opens the page on it.
+On a spare Linux server with Docker, Node, ffmpeg and jq, and the image your app already runs from:
+
+```sh
+./pickup my-app http://127.0.0.1:3000/
+```
+
+It installs virtax there, puts your app and a browser in one machine, and opens the page. Your app is not changed: it keeps its own system, files and start command, in any language.
+
+It works for web apps that run in one Linux container, database included. The machine has no internet, because a payment or an email cannot be taken back by going back, so an app that needs outside services needs stand-ins for them in its container. A drop-down's own list and the browser's own pop-ups are not in the picture: pop-ups are answered with OK.
+
+## Try it without a server
+
+`npm ci && npm test` films the sample app on your own computer, with ffmpeg and Chromium (`CHROME=` its path), and `node test/page-here.mjs` opens the page the same way. There the machines start again instead of being copied, so this shows the filming and not virtax: whatever the app kept in memory is lost. The workflow [virtax](.github/workflows/virtax.yml) runs [the test on real virtax](test/virtax.mjs).
 
 ## Made with AI
 
