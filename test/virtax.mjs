@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join as path } from "node:path";
 import { address, deposit, scenes } from "../sample/scenes.mjs";
 import { join, likeness } from "../studio/join.mjs";
+import { serve } from "../studio/server.mjs";
 import { Studio } from "../studio/studio.mjs";
 import { VirtaxMachines } from "../studio/virtax.mjs";
 
@@ -73,6 +74,18 @@ try {
   });
   await studio.filmTried("Add a little more");
   check("what was tried by hand is filmed, and happened once", (await state(studio.machine)).balance === 5250, studio.cut.scenes.at(-1).steps);
+
+  // The same machines behind the page, asked over HTTP as the page asks.
+  await machines.remove(studio.machine);
+  const page = await serve({ machines, url: address, dir: path(out, "page"), port: 0 });
+  await page.ready;
+  const call = async (name, body) => (await fetch(`http://127.0.0.1:${page.port}/api/${name}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+  await call("touch", { click: [548, 429] });
+  await call("touch", { text: "Ama" });
+  await call("touch", { click: [890, 429] });
+  const live = await fetch(`http://127.0.0.1:${page.port}/live`);
+  const { scenes: made, video, problem: wrong } = await call("film", { name: "Open an account" });
+  check("the page films a scene done by hand", live.headers.get("content-type") === "image/jpeg" && made.length === 1 && Boolean(video) && (await state(page.studio.machine)).name === "Ama", wrong ?? video);
 } catch (error) {
   problem = error.stack;
   console.error(problem);

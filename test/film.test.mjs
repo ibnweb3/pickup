@@ -1,16 +1,19 @@
 // Films the sample app for real. The machines here start again instead of being copied, so this tests the stage and the
 // studio, and not virtax. test/virtax.mjs does that.
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join as path } from "node:path";
 import { after, before, test } from "node:test";
+import { promisify } from "node:util";
 import { address, deposit, scenes } from "../sample/scenes.mjs";
 import { join, likeness } from "../studio/join.mjs";
 import { Studio } from "../studio/studio.mjs";
 import { StartAgain } from "./start-again.mjs";
 
+const run = promisify(execFile);
 const machines = new StartAgain();
 const sha256 = async (file) => createHash("sha256").update(await readFile(file)).digest("hex");
 const out = process.env.OUT ?? (await mkdtemp(path(tmpdir(), "pickup-out-")));
@@ -28,6 +31,11 @@ test("films every scene, and each capture ends its film", async () => {
   assert.equal((await machines.state(studio.machine)).balance, 5000);
   assert.deepEqual(first.scenes.map(({ take }) => take.endedBy), ["capture", "capture", "capture"]);
   await join(first, path(out, "first.mp4"));
+  // The page's background is #eef2ee, read here from the corner as a player that trusts the file's own labels reads it.
+  const { stdout } = await run("ffmpeg", ["-v", "error", "-i", path(out, "first.mp4"), "-frames:v", "1", "-vf", "crop=8:8:0:0,scale=1:1,format=rgb24", "-f", "rawvideo", "-"], { encoding: "buffer" });
+  for (const [i, value] of [0xee, 0xf2, 0xee].entries()) assert.ok(Math.abs(stdout[i] - value) <= 3, `the corner is ${stdout.toString("hex")}`);
+  const { stdout: labels } = await run("ffprobe", ["-v", "error", "-show_entries", "stream=color_range,color_space", "-of", "csv=p=0", path(out, "first.mp4")]);
+  assert.match(labels, /^tv,bt709/);
   const [one, two, three] = first.scenes.map(({ take }) => take.file);
   for (const db of await Promise.all([likeness(one, two), likeness(two, three)])) assert.ok(db > 35, `${db} dB`);
 });

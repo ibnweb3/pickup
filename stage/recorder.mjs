@@ -5,6 +5,10 @@ import { once } from "node:events";
 
 export const FPS = 30;
 
+// A JPEG's colours are stored another way than players expect a video's to be, and look washed out unless converted.
+const COLOURS = ["-vf", "scale=in_range=pc:in_color_matrix=bt601:out_range=tv:out_color_matrix=bt709,format=yuv420p",
+  "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"];
+
 export class Recorder {
   #browser; #encoder; #ended; #timer; #start; #problem = "";
   frames = 0;
@@ -16,7 +20,7 @@ export class Recorder {
     recorder.file = file;
     await browser.picture();
     recorder.#encoder = spawn("ffmpeg", ["-v", "error", "-y", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", `${FPS}`, "-i", "-",
-      "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-video_track_timescale", "15360", file], { stdio: ["pipe", "ignore", "pipe"] });
+      "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", ...COLOURS, "-video_track_timescale", "15360", file], { stdio: ["pipe", "ignore", "pipe"] });
     recorder.#encoder.stderr.on("data", (text) => { recorder.#problem += text; });
     recorder.#encoder.stdin.on("error", () => {}); // its exit code says what went wrong
     recorder.#ended = once(recorder.#encoder, "close");

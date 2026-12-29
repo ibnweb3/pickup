@@ -44,13 +44,28 @@ test("films what was tried by hand, redoes it, and takes the old take back", asy
   assert.equal((await call("undo")).scenes[1].sha256, first.scenes[1].sha256);
 });
 
+test("a scene done by hand has to end the way it did, or it stops", async () => {
+  await click("#goal");
+  await call("touch", { text: "A boat" });
+  await click("#set-goal");
+  await call("film", { name: "Goal" });
+  await call("redo", { scene: 2 });
+  await click("#amount");
+  await call("touch", { text: "50" });
+  await click("#deposit");
+  const { stopped, video } = await call("film", { name: "Deposit" });
+  assert.deepEqual([stopped?.scene, video], [3, undefined]);
+  assert.match(stopped.why, /^"You are saving for: A boat" did not appear because of: Save at least 100/);
+  assert.equal((await call("undo")).scenes.length, 3);
+});
+
 test("serves films in pieces and the live picture, and nothing outside its folder", async () => {
   const { video } = await (await fetch(`${base}/api/state`)).json();
   const piece = await fetch(`${base}/films/${video.file}`, { headers: { range: "bytes=4-7" } });
   assert.deepEqual([piece.status, await piece.text()], [206, "ftyp"]);
   const live = await fetch(`${base}/live`);
-  const { value } = await live.body.getReader().read();
-  assert.match(new TextDecoder().decode(value), /image\/jpeg/);
+  assert.equal(Buffer.from(await live.arrayBuffer()).subarray(0, 2).toString("hex"), "ffd8");
+  assert.match(live.headers.get("picture"), /^\d+\.\d+$/);
   assert.equal((await fetch(`${base}/films/..%2Fpackage.json`)).status, 404);
   assert.equal((await fetch(`${base}/api/undo`, { method: "POST", body: "{}" })).status, 415);
 });

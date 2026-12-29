@@ -49,7 +49,7 @@ export class VirtaxMachines {
   // A machine nobody is filming in sleeps: its memory goes to the pool, and the worker has room for the next one.
   rest(machine) { return this.#client.machine.hibernate(machine, { wait: true }); }
 
-  async #awake(machine) {
+  async wake(machine) {
     if ((await this.#client.machine.get(machine)).phase !== "hibernated") return;
     await this.#client.machine.wake(machine);
     await this.#client.machine.until(machine, "running");
@@ -61,7 +61,7 @@ export class VirtaxMachines {
   }
 
   async #ask(machine, method, request) {
-    await this.#awake(machine);
+    await this.wake(machine);
     return this.#call(machine, method, request);
   }
 
@@ -84,7 +84,7 @@ export class VirtaxMachines {
   }
 
   async run(machine, command) {
-    await this.#awake(machine);
+    await this.wake(machine);
     const { code, output, errors } = await this.#client.machine.exec(machine, command);
     if (code !== 0) throw new Error(new TextDecoder().decode(errors));
     return new TextDecoder().decode(output);

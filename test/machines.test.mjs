@@ -27,6 +27,8 @@ test("a copy has no way out to the internet, and closing leaves nothing behind",
   }
   await machines.rest(source);
   assert.equal((await client.machine.get(source.id)).phase, "hibernated");
+  await machines.wake(source);
+  assert.equal((await client.machine.get(source.id)).phase, "running");
   await machines.close();
   assert.deepEqual([await client.machine.list(), await client.point.list(), await client.disk.list()].map((left) => left.length), [0, 0, 0]);
   assert.deepEqual((await client.network.list()).map(({ id }) => id), [other.id]);

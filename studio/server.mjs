@@ -13,7 +13,6 @@ const PAGE = { "/": ["index.html", "text/html"], "/page.css": ["page.css", "text
 export async function serve({ machines, url, dir, port = 8090, host = "127.0.0.1" }) {
   const studio = new Studio(machines, dir);
   const listeners = new Set(); // pages waiting for news
-  const viewers = new Set(); // live pictures being watched
   let busy = "Starting the machine", problem, last, video, endings = [], videos = 0;
 
   const seconds = (scenes) => scenes.reduce((sum, { take }) => sum + take.frames, 0) / FPS;
@@ -68,29 +67,26 @@ export async function serve({ machines, url, dir, port = 8090, host = "127.0.0.1
     script: ({ scenes }) => job("Filming all the scenes at the same time", async () => { await studio.together(scenes); await rejoin(); }),
   };
 
-  async function live() {
-    let machine, seq;
-    while (viewers.size) {
-      if (machine !== studio.machine) [machine, seq] = [studio.machine, undefined];
+  // The next picture of the live app. A picture is named by its machine and its number there, for the machine changes.
+  const numbers = new WeakMap();
+  let count = 0;
+  async function live(after) {
+    while (server.listening) {
+      const { machine } = studio;
       try {
-        const next = await machines.look(machine, seq);
-        if (next.seq === seq) continue;
-        seq = next.seq;
-        const jpeg = Buffer.from(next.jpeg, "base64");
-        for (const viewer of viewers) {
-          if (viewer.writableNeedDrain) continue; // a slow viewer misses pictures and keeps up
-          viewer.write(`--frame\r\ncontent-type: image/jpeg\r\ncontent-length: ${jpeg.length}\r\n\r\n`);
-          viewer.write(jpeg);
-          viewer.write("\r\n");
-        }
+        if (!numbers.has(machine)) numbers.set(machine, ++count);
+        const [of, seq] = after?.split(".").map(Number) ?? [];
+        const next = await machines.look(machine, of === numbers.get(machine) ? seq : undefined);
+        return { name: `${numbers.get(machine)}.${next.seq}`, jpeg: Buffer.from(next.jpeg, "base64") };
       } catch {
-        await sleep(200); // asleep, being saved, or just replaced
+        await sleep(200); // still starting, asleep, being saved, or just replaced
       }
     }
+    throw new Error("Pickup is closing.");
   }
 
   const server = createServer(async (request, response) => {
-    const { pathname } = new URL(request.url, "http://pickup");
+    const { pathname, searchParams } = new URL(request.url, "http://pickup");
     const answer = (status, body) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
     try {
       if (request.method === "POST") {
@@ -114,11 +110,8 @@ export async function serve({ machines, url, dir, port = 8090, host = "127.0.0.1
         return response.on("close", () => listeners.delete(response));
       }
       if (pathname === "/live") {
-        response.writeHead(200, { "content-type": "multipart/x-mixed-replace; boundary=frame", "cache-control": "no-store" });
-        viewers.add(response);
-        response.on("close", () => viewers.delete(response));
-        if (viewers.size === 1) live();
-        return;
+        const { name, jpeg } = await live(searchParams.get("after"));
+        return response.writeHead(200, { "content-type": "image/jpeg", "cache-control": "no-store", picture: name }).end(jpeg);
       }
       if (/^\/films\/[\w-]+\.mp4$/.test(pathname)) return await film(path(dir, basename(pathname)), request, response);
       answer(404, { problem: "There is nothing here." });
@@ -132,7 +125,7 @@ export async function serve({ machines, url, dir, port = 8090, host = "127.0.0.1
   return {
     port: server.address().port, studio, ready,
     async close() {
-      for (const page of [...listeners, ...viewers]) page.destroy();
+      for (const page of listeners) page.destroy();
       server.closeAllConnections();
       await new Promise((done) => server.close(done));
       await machines.close();

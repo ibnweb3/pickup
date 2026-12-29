@@ -22,12 +22,13 @@ hands.onclick = ({ clientX, clientY }) => {
 };
 hands.onkeydown = (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
-  if (event.key.length === 1) touch({ text: event.key });
-  else if (["Enter", "Escape", "Backspace"].includes(event.key)) touch({ key: event.key }); // Tab still leaves the picture
-  else return;
+  if (event.isComposing || !["Enter", "Escape", "Backspace"].includes(event.key)) return; // Tab still leaves the picture
+  touch({ key: event.key });
   event.preventDefault();
 };
-hands.onpaste = (event) => { touch({ text: event.clipboardData.getData("text") }); event.preventDefault(); };
+const typed = () => { if (hands.value) touch({ text: hands.value }); hands.value = ""; };
+hands.oninput = (event) => { if (!event.isComposing) typed(); };
+hands.oncompositionend = typed;
 let scrolled = 0;
 hands.addEventListener("wheel", (event) => {
   event.preventDefault();
@@ -72,7 +73,7 @@ function draw() {
   const scene = scenes[shown?.scene];
   const file = scene?.file ?? shown?.film;
   $("player").hidden = !file;
-  hands.hidden = Boolean(file);
+  $("app").hidden = Boolean(file);
   if (!file) { $("player").pause(); $("player").removeAttribute("src"); }
   else if (!$("player").src.endsWith(`/films/${file}`)) { $("player").src = `/films/${file}`; $("player").play().catch(() => {}); }
 
@@ -121,6 +122,26 @@ function draw() {
   $("undo").hidden = !canUndo;
   for (const button of document.querySelectorAll("aside button")) button.disabled = Boolean(busy);
 }
+
+async function watch() {
+  for (let name; ; ) {
+    try {
+      if ($("app").hidden || document.hidden) { await new Promise((later) => setTimeout(later, 200)); continue; }
+      const answer = await fetch(`/live${name ? `?after=${name}` : ""}`);
+      const next = answer.headers.get("picture");
+      if (next !== name) {
+        const old = $("live").src;
+        $("live").src = URL.createObjectURL(await answer.blob());
+        await $("live").decode();
+        URL.revokeObjectURL(old);
+      }
+      name = next;
+    } catch {
+      await new Promise((later) => setTimeout(later, 1000));
+    }
+  }
+}
+watch();
 
 const news = new EventSource("/events");
 news.onmessage = ({ data }) => {

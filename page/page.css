@@ -17,8 +17,10 @@ header { display: flex; align-items: baseline; gap: 16px; }
 
 main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
 #screen { width: min(100%, calc((100dvh - 290px) * 16 / 9)); min-width: min(100%, 480px); justify-self: center; }
-#hands, #player { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 6px; background: var(--card); overflow: hidden; }
-#hands { cursor: crosshair; touch-action: none; }
+#app, #player { display: block; position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 6px; background: var(--card); overflow: hidden; }
+/* An unseen text box lies over the picture, so that whatever can type in a box can type in the app. */
+#hands { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; resize: none; font-size: 16px; cursor: crosshair; touch-action: none; }
+#app:focus-within { box-shadow: 0 0 0 2px var(--back), 0 0 0 4px var(--ink); }
 #live { display: block; width: 100%; height: 100%; user-select: none; }
 .busy #hands { cursor: wait; }
 #player { background: var(--ink); }
@@ -39,7 +41,7 @@ button:disabled { opacity: .45; cursor: default; }
 aside #problem { padding: 12px; border-radius: 6px; background: var(--wait); color: var(--ink); overflow-wrap: anywhere; }
 
 /* The strip is the video laid out: a scene is as wide as it is long. */
-nav { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px 24px; align-items: center; }
+nav { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; }
 #strip { display: flex; list-style: none; min-height: 72px; border-radius: 6px; overflow: auto hidden; background: var(--line); }
 #strip li { flex: var(--long, 4) 1 0; min-width: 120px; display: flex; }
 #strip li + li { border-left: 2px solid var(--back); }
@@ -51,9 +53,11 @@ nav { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px 24px;
 #strip .now button { background: var(--red); color: #fff; }
 #strip .later { padding: 10px 14px; background: repeating-linear-gradient(-45deg, #d9dee4 0 8px, #ccd2da 8px 16px); }
 #strip .later div { min-width: 0; }
-@media (hover: hover) { #strip button:enabled:hover { background: #dfe3e8; color: var(--ink); } }
+@media (hover: hover) { #strip button[aria-pressed=false]:enabled:hover { background: #dfe3e8; color: var(--ink); } }
 #strip button:focus-visible { box-shadow: inset 0 0 0 3px var(--red); }
 #whole { display: flex; gap: 12px; }
+#whole:not(:has(> :not([hidden]))) { display: none; }
+#strip:has(+ #whole > [hidden]) { grid-column: 1 / -1; }
 #versions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; list-style: none; }
 #versions:empty { display: none; }
 #versions span { display: block; padding: 10px 14px; border-radius: 6px; background: var(--wait); }

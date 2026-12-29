@@ -90,20 +90,22 @@ export class Studio {
     const { scenes, points } = this.cut;
     if (!scenes[number - 1]) throw new Error(`There is no scene ${number}.`);
     await this.#machines.rest(this.machine);
-    return fewAtATime(ways, async ({ name, steps }, i) => {
+    const filmed = await fewAtATime(ways, async ({ name, steps }, i) => {
       const copy = await this.#machines.copy(points[number - 1], `ending-${i + 1}`);
       try {
-        const filmed = scenes.slice(0, number - 1);
-        for (const { seen: expect, ...scene } of [{ ...scenes[number - 1], steps }, ...scenes.slice(number)]) {
-          const { seen, stopped } = await this.#machines.play(copy, { steps: scene.steps, take: this.#name(filmed.length + 1), expect });
-          if (stopped) return { name, stopped: { scene: filmed.length + 1, ...stopped } };
-          filmed.push({ ...scene, seen, take: await this.#keep(copy) });
+        const own = scenes.slice(0, number - 1);
+        for (const { seen: expect, ...scene } of [{ name: scenes[number - 1].name, steps }, ...scenes.slice(number)]) {
+          const { seen, stopped } = await this.#machines.play(copy, { steps: scene.steps, take: this.#name(own.length + 1), expect });
+          if (stopped) return { name, stopped: { scene: own.length + 1, ...stopped } };
+          own.push({ ...scene, seen, take: await this.#keep(copy) });
         }
-        return { name, scenes: filmed };
+        return { name, scenes: own };
       } finally {
         await this.#machines.remove(copy);
       }
     });
+    await this.#machines.wake(this.machine);
+    return filmed;
   }
 
   // Runs through a scripted demo once, unfilmed and as fast as the page allows, then films every scene at the same time in
@@ -133,6 +135,7 @@ export class Studio {
     });
     const all = [...start.scenes, ...filmed];
     const joins = filmed.every(Boolean) && (await Promise.all(all.slice(1).map((scene, i) => matches(all[i], scene))));
+    await this.#machines.wake(this.machine);
     if (joins && joins.every(Boolean)) { this.cut = { scenes: all, points }; return true; }
 
     await this.#carryOnFrom(start.points.at(-1));

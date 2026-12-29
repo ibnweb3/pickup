@@ -21,6 +21,9 @@ const look = (at) => `(() => {
   return { x, y, label: target.localName + ": " + label.trim() };
 })()`;
 
+// The lines on the page, without those that hold a number: a balance may well change in a retake, a message may not.
+const LINES = `document.body.innerText.split("\\n").map((line) => line.trim()).filter((line) => line && !/\\d/.test(line))`;
+
 async function find(browser, at) {
   let seen;
   await until(async () => !(seen = await browser.run(look(at))).problem, 3000, "").catch((error) => { if (!seen) throw error; });
@@ -28,9 +31,23 @@ async function find(browser, at) {
   return seen;
 }
 
-// pace 1 is a person's speed, 0 is as fast as the page allows. Answers what each step saw.
+// How a scene ended: the lines it brought onto the page, and whether it left a dialog open. A person clicks without saying
+// what should come of it, so a later take is held to what came of the first.
+async function ending(browser, began, before) {
+  const now = async () => ({ lines: (await browser.run(LINES)).filter((line) => !began.includes(line)), dialog: await browser.run(DIALOG) });
+  let ended = await now();
+  if (!before) return ended;
+  const missing = () => before.lines.find((line) => !ended.lines.includes(line));
+  await until(async () => { ended = await now(); return !missing() && Boolean(ended.dialog) === Boolean(before.dialog); }, 3000, "").catch(() => {
+    throw new Differs(missing() ? `"${missing()}" did not appear${ended.dialog}` : ended.dialog ? `the page ended with a message:${ended.dialog.slice(" because of:".length)}` : "the message at the end did not come up");
+  });
+  return ended;
+}
+
+// pace 1 is a person's speed, 0 is as fast as the page allows. Answers what each step saw, and last how the scene ended.
 export async function act(browser, steps, { pace = 1, expect } = {}) {
   const seen = [];
+  const began = await browser.run(LINES);
   for (const [i, step] of steps.entries()) {
     try {
       seen.push(await play(browser, step, pace, expect?.[i]));
@@ -38,6 +55,12 @@ export async function act(browser, steps, { pace = 1, expect } = {}) {
       if (!(error instanceof Differs)) throw error;
       return { seen, stopped: { step: i + 1, why: error.message } };
     }
+  }
+  try {
+    seen.push(await ending(browser, began, expect?.[steps.length]));
+  } catch (error) {
+    if (!(error instanceof Differs)) throw error;
+    return { seen, stopped: { step: steps.length, why: error.message } };
   }
   await sleep(900 * pace);
   return { seen };
