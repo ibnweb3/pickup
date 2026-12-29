@@ -28,6 +28,20 @@ One scene can also be filmed in several versions at the same time, each with its
 
 Pickup is a web app too, so [it films its own page](test/itself.mjs) while that page films another app. The page runs in a machine without internet and asks for the app's machine [through the door](door/door.mjs). Going back then has to take both machines back, or the page would show an app that has moved on: [each point of the one includes a point of the other](studio/within.mjs).
 
+## Does it work every time?
+
+25 of 25 runs passed on virtax 0.1.25, and 25 of 25 on 0.1.26, each on a fresh computer. On 0.1.25, which Pickup installs:
+
+| | Lowest | Middle | Highest |
+| - | - | - | - |
+| Go back | 0.5 s | 0.8 s | 1.0 s |
+| Film the scene again | 4.1 s | 5.3 s | 6.1 s |
+| The next scene replays | 3.0 s | 4.2 s | 6.7 s |
+| Memory the first machine takes | 1255 MiB | 1626 MiB | 1999 MiB |
+| Memory a copy adds at first | 47 MiB | 109 MiB | 148 MiB |
+
+The first try on 0.1.26 passed only 5 of 25. [Every run, and what was wrong](docs/runs.md).
+
 ## Film your own app
 
 On a spare Linux server with Docker, Node, ffmpeg and jq, and the image your app already runs from:

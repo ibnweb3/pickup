@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "virtax": "0.1.26"
+    "virtax": "0.1.25"
   },
   "engines": {
     "node": ">=22.13"

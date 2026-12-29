@@ -5,7 +5,7 @@
 set -euo pipefail
 : "${STAGE_IMAGE:?the image of stage/Dockerfile}" "${DOOR_IMAGE:?the image of door/Dockerfile}"
 door=10.64.255.200
-version=0.1.26
+version=0.1.25
 release=https://storage.googleapis.com/virtax-releases
 mkdir -p "$HOME/.pickup-cluster"
 cd "$HOME/.pickup-cluster"
