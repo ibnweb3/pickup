@@ -39,7 +39,14 @@ try {
   const none = await settled();
   await does("start the machine", () => studio.open(address));
   run.first = (await settled()) - none;
-  await does("film three scenes", async () => { for (const scene of scenes) played(await studio.film(scene)); });
+  await does("film three scenes", async () => {
+    for (const scene of scenes) {
+      const began = performance.now();
+      played(await studio.film(scene));
+      const { endedInMs, ms, frames } = studio.cut.scenes.at(-1).take;
+      console.log(scene.name, JSON.stringify({ whole: Math.round(performance.now() - began), endedInMs, ms, frames }));
+    }
+  });
   const before = await state(studio.machine);
   must(before.balance === 5000, "the mistake was not made");
   const [opening] = studio.cut.scenes;
