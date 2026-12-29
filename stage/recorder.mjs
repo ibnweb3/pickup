@@ -43,9 +43,11 @@ export class Recorder {
   }
 
   // Ends the file on exactly what is on screen now, so the next scene begins on the same picture.
-  async finish() {
+  async finish(mark = () => {}) {
     clearInterval(this.#timer);
-    this.#encoder.stdin.end(await this.#browser.picture());
+    const last = await this.#browser.picture();
+    mark("picture");
+    this.#encoder.stdin.end(last);
     this.frames++;
     const [code] = await this.#ended;
     if (code !== 0) throw new Error(`ffmpeg could not finish ${this.file}: ${this.#problem.trim()}`);

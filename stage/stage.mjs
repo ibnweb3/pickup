@@ -7,7 +7,7 @@ import { Hands } from "./hands.mjs";
 import { Recorder } from "./recorder.mjs";
 
 export class Stage {
-  #browser; #dir; #recorder; #take; #hands; #began;
+  #browser; #dir; #recorder; #take; #hands; #began; #ending;
   copies = 0; // how many times this memory was copied into a new machine
 
   constructor(browser, dir) { this.#browser = browser; this.#dir = dir; this.#hands = new Hands(browser); }
@@ -25,6 +25,7 @@ export class Stage {
 
   // Plays a scene, on film when it is given a take to file it under. The film stays open: the capture that follows ends it.
   async play({ steps, take, pace, expect }) {
+    await this.#ending; // a copy may have been made while a film was being ended
     if (this.#recorder) throw new Error("the last take is still open");
     if (take !== undefined) {
       this.#recorder = await Recorder.start(this.#browser, join(this.#dir, `${take}.mp4`));
@@ -59,18 +60,27 @@ export class Stage {
     if (recorder) await unlink(recorder.file);
   }
 
-  async #end(by) {
+  // Whoever asks while a film is being ended waits for the same ending: virtax goes on with a capture after ten seconds.
+  #end(by) {
     const recorder = this.#recorder;
-    if (!recorder) return;
     this.#recorder = undefined;
+    return (this.#ending = recorder ? this.#finish(recorder, by) : this.#ending);
+  }
+
+  async #finish(recorder, by) {
     const began = performance.now();
+    const ms = {};
+    const mark = (what) => { ms[what] = Math.round(performance.now() - began); };
     const words = { first: this.#began, last: await this.#browser.words() };
-    await recorder.finish();
+    mark("words");
+    await recorder.finish(mark);
+    mark("encoded");
     const file = await open(recorder.file, "r+");
     try {
       await file.sync();
+      mark("synced");
       const sha256 = createHash("sha256").update(await file.readFile()).digest("hex");
-      this.#take = { file: recorder.file, frames: recorder.frames, repeated: recorder.repeated, sha256, words, endedBy: by, endedInMs: Math.round(performance.now() - began) };
+      this.#take = { file: recorder.file, frames: recorder.frames, repeated: recorder.repeated, sha256, words, ms, endedBy: by, endedInMs: Math.round(performance.now() - began) };
     } finally {
       await file.close();
     }
