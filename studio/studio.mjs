@@ -21,11 +21,14 @@ async function fewAtATime(all, work, few = 3) {
 export class Studio {
   #machines; #dir; #made = 0;
   #touched = false; // whether someone has tried things in the machine since its last point
+  #tried = false; // whether an interactive action (not just scrolling) was sent since the last point
   cut; previous; machine;
   later = []; // the scenes after a retake that still have to play themselves
   stopped; // where one of them could not: { scene, name, step, why }
 
   constructor(machines, dir) { this.#machines = machines; this.#dir = dir; }
+
+  get tried() { return this.#tried; }
 
   // `first` are steps to take before anything is filmed, such as waiting for the app to be ready.
   async open(url, first = []) {
@@ -36,7 +39,11 @@ export class Studio {
     this.cut = { scenes: [], points: [await this.#machines.capture(this.machine, "before-1")] };
   }
 
-  touch(event) { this.#touched = true; return this.#machines.touch(this.machine, event); }
+  touch(event) {
+    this.#touched = true;
+    if (event?.click || typeof event?.text === "string" || (event?.key && event.key !== "Tab")) this.#tried = true;
+    return this.#machines.touch(this.machine, event);
+  }
 
   // Films what was just tried by hand, from the point before anybody tried it.
   async filmTried(name) {
@@ -56,6 +63,7 @@ export class Studio {
     if (stopped) { this.#touched = true; return stopped; }
     const point = await this.#machines.capture(this.machine, `before-${number + 1}`); // the hook in the machine ends the film
     const scene = { name, steps, seen, take: await this.#keep(this.machine) };
+    this.#tried = false;
     this.cut = { scenes: [...this.cut.scenes, scene], points: [...this.cut.points, point] };
     if (this.cut.scenes.length > this.previous?.scenes.length) this.previous = undefined; // going back would lose this scene
   }
@@ -156,6 +164,7 @@ export class Studio {
     const old = this.machine;
     this.machine = await this.#machines.copy(point, "stage");
     this.#touched = false;
+    this.#tried = false;
     await this.#machines.remove(old);
   }
 

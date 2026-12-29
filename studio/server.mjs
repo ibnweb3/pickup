@@ -13,19 +13,27 @@ const PAGE = { "/": ["index.html", "text/html"], "/page.css": ["page.css", "text
 export async function serve({ machines, url, dir, port = 8090, host = "127.0.0.1" }) {
   const studio = new Studio(machines, dir);
   const listeners = new Set(); // pages waiting for news
-  let busy = "Starting the machine", problem, last, video, endings = [], videos = 0, replaying = false;
+  let busy = "Starting the machine", problem, last, video, endings = [], endingsOf, videos = 0, replaying = false;
 
   const seconds = (scenes) => scenes.reduce((sum, { take }) => sum + take.frames, 0) / FPS;
   const redoing = () => studio.stopped?.name ?? studio.previous?.scenes[studio.cut.scenes.length]?.name;
   // The scenes after the one being redone or replayed now.
   const later = () => { const left = studio.previous ? studio.previous.scenes.length - studio.cut.scenes.length - 1 : 0; return left > 0 ? studio.later.slice(-left) : []; };
   const state = () => ({
-    busy, problem, last, video, endings,
-    scenes: (studio.cut?.scenes ?? []).map(({ name, steps, take }) => ({ name, steps, file: basename(take.file), sha256: take.sha256, seconds: take.frames / FPS })),
+    busy, problem, last, video, endings, endingsOf,
+    scenes: (studio.cut?.scenes ?? []).map(({ name, steps, seen, take }) => ({
+      name,
+      steps,
+      labels: (seen ?? []).slice(0, steps.length).map((entry) => (typeof entry === "string" ? entry : null)),
+      file: basename(take.file),
+      sha256: take.sha256,
+      seconds: take.frames / FPS,
+    })),
     later: later().map(({ name }) => name),
     stopped: studio.stopped,
     redoing: redoing(), replaying,
     canUndo: Boolean(studio.previous),
+    tried: Boolean(studio.tried),
   });
   const tell = () => { for (const page of listeners) page.write(`data: ${JSON.stringify(state())}\n\n`); };
 
@@ -38,10 +46,11 @@ export async function serve({ machines, url, dir, port = 8090, host = "127.0.0.1
     const began = performance.now();
     try {
       await work();
-      last = { what, seconds: (performance.now() - began) / 1000 };
+      last = studio.stopped ? undefined : { what, seconds: (performance.now() - began) / 1000 };
     } catch (error) {
       console.error(error);
       problem = error.message;
+      last = undefined;
     } finally {
       busy = undefined;
       tell();
@@ -52,30 +61,51 @@ export async function serve({ machines, url, dir, port = 8090, host = "127.0.0.1
     return { file: basename(file), seconds: seconds(scenes) };
   };
   const rejoin = async () => { video = studio.cut.scenes.length && !studio.later.length ? await joined(studio.cut.scenes) : undefined; };
+  const clearEndings = () => { endings = []; endingsOf = undefined; };
 
   const calls = {
-    touch: (event) => { if (busy) throw new Error(`Wait for this to finish: ${busy}`); return studio.touch(event); },
+    touch: (event) => {
+      if (busy) throw new Error(`Wait for this to finish: ${busy}`);
+      if (!studio.machine) throw new Error("Wait for the app to finish starting.");
+      return studio.touch(event);
+    },
     film: ({ name }) => job("Filming the scene", async () => {
       await studio.filmTried(String(name || redoing() || `Scene ${studio.cut.scenes.length + 1}`));
+      clearEndings();
       if (studio.later.length) { busy = "Playing the later scenes again"; replaying = true; tell(); }
       try { await studio.catchUp(); } finally { replaying = false; }
       await rejoin();
     }),
-    redo: ({ scene }) => job(`Going back to just before scene ${scene}`, async () => { await studio.back(scene); video = undefined; endings = []; }),
-    undo: () => job("Putting the old take back", async () => { await studio.undo(); await rejoin(); }),
-    endings: ({ scene, ways }) => job(`Filming ${ways.length} versions at the same time`, async () => {
-      endings = [];
-      endings = await Promise.all((await studio.endings(scene, ways)).map(async ({ name, scenes, stopped }) => ({ name, stopped, ...(scenes && (await joined(scenes))) })));
-    }),
-    script: ({ scenes }) => job("Filming all the scenes at the same time", async () => { await studio.together(scenes); await rejoin(); }),
+    redo: ({ scene }) => {
+      const number = Number(scene);
+      if (!Number.isInteger(number) || number < 1) throw new Error(`There is no scene ${scene}.`);
+      return job(`Going back to just before scene ${number}`, async () => { await studio.back(number); video = undefined; clearEndings(); });
+    },
+    undo: () => job("Putting the old take back", async () => { await studio.undo(); clearEndings(); await rejoin(); }),
+    endings: ({ scene, ways }) => {
+      const number = Number(scene);
+      if (!Array.isArray(ways) || !ways.length) throw new Error("Type at least one version first.");
+      const target = studio.cut?.scenes[number - 1];
+      if (!target) throw new Error(`There is no scene ${scene}.`);
+      return job(`Filming ${ways.length} versions at the same time`, async () => {
+        clearEndings();
+        endings = await Promise.all((await studio.endings(number, ways)).map(async ({ name, scenes, stopped }) => ({ name, stopped, ...(scenes && (await joined(scenes))) })));
+        endingsOf = { scene: number, name: target.name };
+      });
+    },
+    script: ({ scenes }) => {
+      if (!Array.isArray(scenes) || !scenes.length) throw new Error("Give at least one scene.");
+      return job("Filming all the scenes at the same time", async () => { clearEndings(); await studio.together(scenes); await rejoin(); });
+    },
   };
 
   // The next picture of the live app. A picture is named by its machine and its number there, for the machine changes.
   const numbers = new WeakMap();
   let count = 0;
-  async function live(after) {
-    while (server.listening) {
+  async function live(after, request) {
+    while (server.listening && !request.destroyed) {
       const { machine } = studio;
+      if (!machine) { await sleep(200); continue; }
       try {
         if (!numbers.has(machine)) numbers.set(machine, ++count);
         const [of, seq] = after?.split(".").map(Number) ?? [];
@@ -96,10 +126,13 @@ export async function serve({ machines, url, dir, port = 8090, host = "127.0.0.1
         const call = pathname.startsWith("/api/") && Object.hasOwn(calls, pathname.slice(5)) && calls[pathname.slice(5)];
         if (!call) return answer(404, { problem: "There is no such call." });
         // Only this page and programs can send JSON here: another site's page would need permission first, and gets none.
-        if (request.headers["content-type"] !== "application/json") return answer(415, { problem: "Send JSON." });
+        const type = (request.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+        if (type !== "application/json") return answer(415, { problem: "Send JSON." });
         let text = "";
         for await (const part of request) text += part;
-        await call(JSON.parse(text || "{}"));
+        let body;
+        try { body = JSON.parse(text || "{}"); } catch { return answer(400, { problem: "That request could not be read." }); }
+        await call(body);
         return answer(200, state());
       }
       if (PAGE[pathname]) {
@@ -113,7 +146,8 @@ export async function serve({ machines, url, dir, port = 8090, host = "127.0.0.1
         return response.on("close", () => listeners.delete(response));
       }
       if (pathname === "/live") {
-        const { name, jpeg } = await live(searchParams.get("after"));
+        const { name, jpeg } = await live(searchParams.get("after"), request);
+        if (request.destroyed) return;
         return response.writeHead(200, { "content-type": "image/jpeg", "cache-control": "no-store", picture: name }).end(jpeg);
       }
       if (/^\/films\/[\w-]+\.mp4$/.test(pathname)) return await film(path(dir, basename(pathname)), request, response);
@@ -143,10 +177,12 @@ async function film(file, request, response) {
   const headers = { "content-type": "video/mp4", "accept-ranges": "bytes" };
   if (from === undefined) {
     response.writeHead(200, { ...headers, "content-length": size });
-    return createReadStream(file).pipe(response);
+    if (request.method === "HEAD") return response.end();
+    return createReadStream(file).on("error", () => response.destroy()).pipe(response);
   }
   const start = Number(from), end = Math.min(to ? Number(to) : size - 1, size - 1);
   if (start > end) return response.writeHead(416, { "content-range": `bytes */${size}` }).end();
   response.writeHead(206, { ...headers, "content-length": end - start + 1, "content-range": `bytes ${start}-${end}/${size}` });
-  createReadStream(file, { start, end }).pipe(response);
+  if (request.method === "HEAD") return response.end();
+  createReadStream(file, { start, end }).on("error", () => response.destroy()).pipe(response);
 }

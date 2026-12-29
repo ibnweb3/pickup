@@ -5,7 +5,7 @@ import { KEYS } from "./browser.mjs";
 const NAME = `(element) => {
   const only = (selector) => document.querySelectorAll(selector).length === 1 && selector;
   const named = (e) => (e.id && only("#" + CSS.escape(e.id)))
-    || (e.dataset.testid && only('[data-testid="' + CSS.escape(e.dataset.testid) + '"]'))
+    || (e.dataset?.testid && only('[data-testid="' + CSS.escape(e.dataset.testid) + '"]'))
     || (e.getAttribute("name") && only(e.localName + '[name="' + CSS.escape(e.getAttribute("name")) + '"]'));
   let path = "";
   for (let e = element; e; e = e.parentElement) {
@@ -63,7 +63,7 @@ export class Hands {
 
   // Typing is one step, however many keys it took: this field, holding what it holds now.
   async #typed() {
-    const field = await this.#browser.run(`((e) => "value" in e || e.isContentEditable ? { at: (${NAME})(e), text: e.value ?? e.innerText } : null)(document.activeElement)`);
+    const field = await this.#browser.run(`((e) => e && (e.matches("input, textarea") || e.isContentEditable) ? { at: (${NAME})(e), text: e.value ?? e.innerText } : null)(document.activeElement)`);
     if (!field) return;
     if (this.#steps.at(-1)?.at === field.at) this.#steps.pop();
     this.#steps.push({ do: "type", ...field });

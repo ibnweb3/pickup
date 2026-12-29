@@ -1,6 +1,6 @@
 // Joins the scenes into one video without encoding them again, and counts what came out.
 import { execFile } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { unlink, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { FPS } from "../stage/recorder.mjs";
@@ -16,7 +16,11 @@ async function times(file) {
 export async function join(cut, file) {
   const list = `${file}.txt`;
   await writeFile(list, cut.scenes.map(({ take }) => `file '${resolve(take.file).replaceAll("\\", "/").replaceAll("'", "'\\''")}'\n`).join(""));
-  await run("ffmpeg", ["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", list, "-c", "copy", "-movflags", "+faststart", file]);
+  try {
+    await run("ffmpeg", ["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", list, "-c", "copy", "-movflags", "+faststart", file]);
+  } finally {
+    await unlink(list).catch(() => {});
+  }
 
   // Decoding all of it has to go without one complaint, and find every frame that was filmed.
   const { stderr } = await run("ffmpeg", ["-v", "warning", "-xerror", "-i", file, "-f", "null", "-"]);

@@ -1,7 +1,7 @@
 // The way without virtax: to get back to a scene, start everything again and hurry through the scenes before it.
 // It runs the same stage and studio on any computer. It also shows what this way loses: whatever was only in memory.
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,9 +9,10 @@ import { startApp } from "../sample/server.mjs";
 import { Browser } from "../stage/browser.mjs";
 import { Stage } from "../stage/stage.mjs";
 
+const installed = join(process.env.LOCALAPPDATA ?? homedir(), "ms-playwright");
 const chrome = process.env.CHROME ?? [
   "/usr/bin/chromium",
-  join(process.env.LOCALAPPDATA ?? homedir(), "ms-playwright/chromium-1260/chrome-win64/chrome.exe"),
+  ...(existsSync(installed) ? readdirSync(installed).filter((name) => /^chromium-\d/.test(name)).sort().reverse().map((name) => join(installed, name, "chrome-win64/chrome.exe")) : []),
 ].find(existsSync);
 
 const sample = (dir) => startApp({ port: 0, file: join(dir, "savings.db") });
@@ -24,6 +25,7 @@ export class StartAgain {
 
   #made = 0;
   async boot(name) {
+    if (!chrome) throw new Error("Chromium was not found. Set CHROME to its path.");
     const id = `here-${++this.#made}`;
     const dir = await mkdtemp(join(tmpdir(), "pickup-"));
     const app = await this.#app(dir, id, name);
