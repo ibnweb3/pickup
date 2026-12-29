@@ -38,6 +38,9 @@ const look = ({ at, where = [0.5, 0.5] }, before, scroll) => `(() => {
 // The lines on the page, without those that hold a number: a balance may well change in a retake, a message may not.
 const LINES = `document.body.innerText.split("\\n").map((line) => line.trim()).filter((line) => line && !/\\d/.test(line))`;
 
+// A name may count something, as in "Basket (3)", and a retake may change the count.
+export const sameName = (before, now) => before.replace(/\d[\d.,]*/g, "0") === now.replace(/\d[\d.,]*/g, "0");
+
 async function find(browser, step, before) {
   let seen, scrolled = false;
   await until(async () => {
@@ -104,7 +107,7 @@ async function play(browser, step, pace, before, camera) {
     return null;
   }
   const target = await find(browser, step, before);
-  if (before && before !== target.label) throw new Differs(`${step.at} was "${before}" and is now "${target.label}"`);
+  if (before && !sameName(before, target.label)) throw new Differs(`${step.at} was "${before}" and is now "${target.label}"`);
   if (step.do !== "type" || !target.focused) {
     await browser.moveTo(target.x, target.y, 550 * pace);
     await browser.press();

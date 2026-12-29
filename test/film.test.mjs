@@ -10,6 +10,7 @@ import { after, before, test } from "node:test";
 import { promisify } from "node:util";
 import { address, deposit, scenes } from "../sample/scenes.mjs";
 import { join, likeness } from "../studio/join.mjs";
+import { sameName } from "../stage/act.mjs";
 import { Studio } from "../studio/studio.mjs";
 import { StartAgain } from "./start-again.mjs";
 
@@ -54,6 +55,12 @@ test("retakes scene 2, scene 3 plays itself again, and the old cut can be taken 
   await studio.undo();
   assert.equal(studio.cut, first);
   assert.equal((await machines.state(studio.machine)).balance, 5000);
+});
+
+test("a button may count differently in a retake, but not be called something else", () => {
+  assert.ok(sameName("button: Watch it (16.2 s)", "button: Watch it (9 s)"));
+  assert.ok(!sameName("button: Pay 500", "button: Refund 500"));
+  assert.ok(!sameName("button: Basket (3)", "button: Basket"));
 });
 
 test("stops where the page is not the same any more, and goes on from a scene done by hand", async () => {

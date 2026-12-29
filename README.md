@@ -22,6 +22,11 @@ One scene can also be filmed in several versions at the same time, each with its
 - **Sleep.** The main machine hibernates while copies are filmed, which leaves the worker room for them.
 - **A guest service with hooks.** `before-capture` ends the film and puts it on the disk, so no copy wakes up in the middle of one. `after-start-from-point` tells the stage it is a copy.
 - **No egress.** A filmed app cannot reach anything that a retake could not take back.
+- **A host service, the one door out.** An app that drives machines of its own asks for them there, and the worker says which machine is asking.
+
+## Pickup films itself
+
+Pickup is a web app too, so [it films its own page](test/itself.mjs) while that page films another app. The page runs in a machine without internet and asks for the app's machine [through the door](door/door.mjs). Going back then has to take both machines back, or the page would show an app that has moved on: [each point of the one includes a point of the other](studio/within.mjs).
 
 ## Film your own app
 

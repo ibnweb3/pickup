@@ -21,5 +21,5 @@ export const scenes = [
     { do: "see", text: "Going back to just before scene 2: done", within: 60 },
     on(548, 415), write("500"), on(916, 415), ...film,
   ] },
-  { name: "Watch it", steps: [{ do: "click", at: "#watch" }, { do: "rest", seconds: 13 }] },
+  { name: "Watch it", steps: [{ do: "click", at: "#watch" }, { do: "rest", seconds: 18 }] },
 ];
