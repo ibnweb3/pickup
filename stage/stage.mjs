@@ -80,7 +80,7 @@ export class Stage {
       await file.sync();
       mark("synced");
       const sha256 = createHash("sha256").update(await file.readFile()).digest("hex");
-      this.#take = { file: recorder.file, frames: recorder.frames, repeated: recorder.repeated, sha256, words, ms, endedBy: by, endedInMs: Math.round(performance.now() - began) };
+      this.#take = { file: recorder.file, frames: recorder.frames, repeated: recorder.repeated, sha256, words, ms, told: recorder.told, endedBy: by, endedInMs: Math.round(performance.now() - began) };
     } finally {
       await file.close();
     }

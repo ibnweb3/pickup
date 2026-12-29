@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       films: { description: "What to film, each on a computer of its own", default: '["sample", "own", "itself"]' }
+      version: { description: "virtax's version, when not the usual one", default: "" }
 permissions:
   contents: read
 jobs:
@@ -17,6 +18,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
+      - name: Another version of virtax
+        if: inputs.version != ''
+        env: { VERSION: "${{ inputs.version }}" }
+        run: npm install --package-lock-only --save-exact "virtax@$VERSION" && sed -i "s/^version=.*/version=$VERSION/" cluster/up && git diff --stat
       - name: What this computer is
         run: uname -r; nproc; free -h; df -h /; ls -l /dev/kvm
       - name: Build the images
@@ -63,7 +68,9 @@ jobs:
       - name: One of many runs
         if: startsWith(env.FILM, 'repeat')
         timeout-minutes: 8
-        run: node test/repeat.mjs out
+        run: |
+          vmstat -t 1 > out-vmstat.txt & top -b -d 2 -n 200 | grep -E '^top|virtax|vmm|kworker|ksm' > out-top.txt &
+          node test/repeat.mjs out; code=$?; mkdir -p out; mv out-*.txt out/; exit $code
       - name: What virtax said
         if: failure()
         run: sudo journalctl -u 'virtax*' --no-pager -n 300; sudo tail -n 50 /var/lib/virtax/services/host/*/log; sudo dmesg | tail -30

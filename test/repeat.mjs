@@ -43,8 +43,9 @@ try {
     for (const scene of scenes) {
       const began = performance.now();
       played(await studio.film(scene));
-      const { endedInMs, ms, frames } = studio.cut.scenes.at(-1).take;
+      const { endedInMs, ms, frames, told } = studio.cut.scenes.at(-1).take;
       console.log(scene.name, JSON.stringify({ whole: Math.round(performance.now() - began), endedInMs, ms, frames }));
+      for (const each of told) console.log("told", JSON.stringify(each));
     }
   });
   const before = await state(studio.machine);
