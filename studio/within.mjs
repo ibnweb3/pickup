@@ -42,6 +42,13 @@ export class Within {
     await this.#machines.remove(machine);
   }
 
+  // The machines the app in this one has now.
+  theirs(machine) {
+    return Promise.all([...this.#worlds.get(machine.id).machines.values()].map((held) => this.#awake(held)));
+  }
+
+  #awake(held) { return (held.machine ??= this.#machines.copy(held.from, "within")); } // copied when first needed after going back
+
   open(...args) { return this.#machines.open(...args); }
   play(...args) { return this.#machines.play(...args); }
   look(...args) { return this.#machines.look(...args); }
@@ -68,8 +75,7 @@ export class Within {
     }
     const held = mine.machines.get(named?.id);
     if (!held) throw new Error("there is no such machine");
-    held.machine ??= this.#machines.copy(held.from, "within"); // the first call after going back
-    const machine = await held.machine;
+    const machine = await this.#awake(held);
     switch (does) {
       case "capture": return add("point", await this.#machines.capture(machine, "within"));
       case "remove": mine.machines.delete(named.id); return this.#machines.remove(machine);

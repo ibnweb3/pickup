@@ -51,11 +51,23 @@ try {
   check("the video plays cleanly", true, await join(studio.cut, path(out, "itself.mp4")));
 
   if (where !== "here") {
-    // The page is taken back to before its own retake, so the machine it films has to hold the wrong deposit again.
+    // The page goes back to before its own retake. The machine it films has to be back there too, with the wrong deposit.
+    const savings = async () => {
+      const [theirs] = await within.theirs(studio.machine);
+      return JSON.parse(await within.run(theirs, ["node", "-e", "fetch('http://127.0.0.1:8080/api/state').then(r=>r.text()).then(t=>process.stdout.write(t))"]));
+    };
+    const retaken = await savings();
+    check("the app Pickup films was fixed", retaken.balance === 500, retaken);
     await timed("go back", () => studio.back(3));
+    const before = await savings();
+    check("the machine inside went back too", before.balance === 5000 && before.rate === retaken.rate, before);
+    const stopped = await timed("film the retake again", () => studio.film(scenes[2]));
+    check("the retake was filmed again", !stopped, stopped);
     await timed("the rest plays itself", () => studio.catchUp());
-    check("the later scenes of a Pickup that films played themselves", !studio.stopped, studio.stopped);
-    check("the second video plays cleanly", true, await join({ scenes: [...studio.cut.scenes] }, path(out, "itself-again.mp4")));
+    check("the later scenes of a Pickup that films played themselves", !studio.stopped && studio.cut.scenes.length === scenes.length, studio.stopped);
+    const after = await savings();
+    check("and its app was fixed again", after.balance === 500 && after.rate === retaken.rate, after);
+    check("the second video plays cleanly", true, await join(studio.cut, path(out, "itself-again.mp4")));
   }
 } catch (error) {
   failed = true;

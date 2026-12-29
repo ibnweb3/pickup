@@ -64,7 +64,7 @@ const say = {
 };
 
 function draw() {
-  const { busy, last, scenes, later, stopped, redoing, video, endings, canUndo } = state;
+  const { busy, last, scenes, later, stopped, redoing, replaying, video, endings, canUndo } = state;
   if (shown?.scene >= scenes.length) shown = undefined;
   if (shown?.film && ![video, ...endings].some((each) => each?.file === shown.film)) shown = undefined;
   document.body.classList.toggle("busy", Boolean(busy));
@@ -78,8 +78,9 @@ function draw() {
   else if (!$("player").src.endsWith(`/films/${file}`)) { $("player").src = `/films/${file}`; $("player").play().catch(() => {}); }
 
   $("film").hidden = Boolean(shown);
-  $("film-title").textContent = redoing ? `Do scene ${scenes.length + 1} again` : `Scene ${scenes.length + 1}`;
+  $("film-title").textContent = redoing && !replaying ? `Do scene ${scenes.length + 1} again` : `Scene ${scenes.length + 1}`;
   $("film-help").textContent = stopped ? `This scene could not replay itself. Step ${stopped.step}: ${stopped.why} Do it by hand, then film it.`
+    : replaying ? "This scene is replaying itself, the way you did it the first time."
     : redoing ? "Your app is back to just before this scene. Do it the way you want it, then film it. The later scenes will replay themselves."
     : "Click through the scene in your app. Take your time: nothing is filmed yet. Pickup then goes back and films a clean take.";
   $("name").placeholder = redoing ?? `Scene ${scenes.length + 1}`;
@@ -109,8 +110,8 @@ function draw() {
   const held = [...$("strip").querySelectorAll("button")].indexOf(document.activeElement);
   $("strip").replaceChildren(
     ...scenes.map(({ name, seconds }, i) => card(make("li"), name, long(seconds), seconds, () => show({ scene: i }), shown?.scene === i)),
-    card(make("li", { className: shown ? "" : "now" }), redoing ?? "Next scene", busy ? "Wait" : "Live", 4, () => show(), !shown),
-    ...later.slice(redoing && stopped ? 1 : 0).map((name) => make("li", { className: "later" }, make("div", {}, make("b", { textContent: name }), make("small", { textContent: "Will replay itself" })))),
+    card(make("li", { className: shown ? "" : "now" }), redoing ?? "Next scene", replaying ? "Replaying itself" : busy ? "Wait" : "Live", 4, () => show(), !shown),
+    ...later.map((name) => make("li", { className: "later" }, make("div", {}, make("b", { textContent: name }), make("small", { textContent: "Will replay itself" })))),
   );
   if (held >= 0) $("strip").querySelectorAll("button")[held]?.focus();
 

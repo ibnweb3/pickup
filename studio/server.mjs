@@ -13,15 +13,18 @@ const PAGE = { "/": ["index.html", "text/html"], "/page.css": ["page.css", "text
 export async function serve({ machines, url, dir, port = 8090, host = "127.0.0.1" }) {
   const studio = new Studio(machines, dir);
   const listeners = new Set(); // pages waiting for news
-  let busy = "Starting the machine", problem, last, video, endings = [], videos = 0;
+  let busy = "Starting the machine", problem, last, video, endings = [], videos = 0, replaying = false;
 
   const seconds = (scenes) => scenes.reduce((sum, { take }) => sum + take.frames, 0) / FPS;
+  const redoing = () => studio.stopped?.name ?? studio.previous?.scenes[studio.cut.scenes.length]?.name;
+  // The scenes after the one being redone or replayed now.
+  const later = () => { const left = studio.previous ? studio.previous.scenes.length - studio.cut.scenes.length - 1 : 0; return left > 0 ? studio.later.slice(-left) : []; };
   const state = () => ({
     busy, problem, last, video, endings,
     scenes: (studio.cut?.scenes ?? []).map(({ name, steps, take }) => ({ name, steps, file: basename(take.file), sha256: take.sha256, seconds: take.frames / FPS })),
-    later: studio.later.map(({ name }) => name),
+    later: later().map(({ name }) => name),
     stopped: studio.stopped,
-    redoing: studio.stopped?.name ?? studio.previous?.scenes[studio.cut.scenes.length]?.name,
+    redoing: redoing(), replaying,
     canUndo: Boolean(studio.previous),
   });
   const tell = () => { for (const page of listeners) page.write(`data: ${JSON.stringify(state())}\n\n`); };
@@ -53,9 +56,9 @@ export async function serve({ machines, url, dir, port = 8090, host = "127.0.0.1
   const calls = {
     touch: (event) => { if (busy) throw new Error(`Wait for this to finish: ${busy}`); return studio.touch(event); },
     film: ({ name }) => job("Filming the scene", async () => {
-      await studio.filmTried(String(name || `Scene ${studio.cut.scenes.length + 1}`));
-      if (studio.later.length) { busy = "Playing the later scenes again"; tell(); }
-      await studio.catchUp();
+      await studio.filmTried(String(name || redoing() || `Scene ${studio.cut.scenes.length + 1}`));
+      if (studio.later.length) { busy = "Playing the later scenes again"; replaying = true; tell(); }
+      try { await studio.catchUp(); } finally { replaying = false; }
       await rejoin();
     }),
     redo: ({ scene }) => job(`Going back to just before scene ${scene}`, async () => { await studio.back(scene); video = undefined; endings = []; }),
