@@ -123,6 +123,7 @@ async function play(browser, step, pace, before, camera) {
   }
   if (step.do === "type") {
     await browser.run(`((field) => field.select ? field.select() : getSelection().selectAllChildren(field))(document.activeElement)`); // the click gave it the focus
+    if (!step.text) await browser.key("Backspace"); // the scene emptied this field
     const began = performance.now();
     for (const [i, letter] of [...step.text].entries()) {
       await browser.send("Input.insertText", { text: letter });
