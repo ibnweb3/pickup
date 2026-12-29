@@ -29,8 +29,10 @@ export class Recorder {
     recorder.#browser = browser;
     recorder.file = file;
     await browser.picture();
-    recorder.#encoder = spawn("ffmpeg", ["-v", "error", "-y", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", `${FPS}`, "-i", "-",
-      "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", ...COLOURS, "-video_track_timescale", "15360", "-movie_timescale", "15360", file], { stdio: ["pipe", "ignore", "pipe"] });
+    // Each picture is encoded as it comes. Left to look ahead, the encoder does most of its work, and takes most of its
+    // memory, when the film ends, which is when virtax waits for it.
+    recorder.#encoder = spawn("ffmpeg", ["-v", "error", "-y", "-f", "image2pipe", "-threads", "1", "-c:v", "mjpeg", "-framerate", `${FPS}`, "-i", "-",
+      "-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-crf", "20", ...COLOURS, "-video_track_timescale", "15360", "-movie_timescale", "15360", file], { stdio: ["pipe", "ignore", "pipe"] });
     recorder.#encoder.stderr.on("data", (text) => { recorder.#problem += text; });
     recorder.#encoder.stdin.on("error", () => {}); // its exit code says what went wrong
     recorder.#ended = once(recorder.#encoder, "close");
