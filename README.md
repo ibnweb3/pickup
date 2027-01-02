@@ -4,7 +4,7 @@ One scene of your software demo went wrong. Pickup takes the whole running app b
 
 I build software for hackathons, and after hours of building I spend hours more on the demo video. One mistake changes the app and spoils every scene that follows. Pickup is for that evening.
 
-**[Watch the demo video](https://youtu.be/FDSJWgCsEPo)** (2:43). Built on [virtax](https://virtax.dev) for its Holiday Hackathon.
+**[Watch the demo video](https://youtu.be/331WcXQ3iBw)** (2:43). Built on [virtax](https://virtax.dev) for its Holiday Hackathon.
 
 | The deposit should have been 500 | Redo, 0.9 seconds later |
 | - | - |
